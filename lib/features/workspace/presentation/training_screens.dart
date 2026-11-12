@@ -48,9 +48,7 @@ class TrainingDetailScreen extends StatelessWidget {
                 trainingColors[training['color']] ?? training['color'],
               ),
               recordField('Заметки', training['notes']),
-              if (known &&
-                  training['status'] != 'completed' &&
-                  trainingColors.containsKey(training['color']))
+              if (canEditTraining(training))
                 OutlinedButton(
                   onPressed: () async {
                     await openWorkspace(

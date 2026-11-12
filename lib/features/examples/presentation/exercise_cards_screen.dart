@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../exercises/presentation/exercise_illustration.dart';
+import '../../gestures/presentation/horizontal_fling_region.dart';
 import '../domain/exercise_deck.dart';
 
 class ExerciseCardsScreen extends StatefulWidget {
@@ -13,11 +14,30 @@ class ExerciseCardsScreen extends StatefulWidget {
 class _ExerciseCardsScreenState extends State<ExerciseCardsScreen> {
   final _form = GlobalKey<FormState>();
   late final _query = TextEditingController(text: widget.deck.query);
+  bool _zoomed = false, _caption = false;
+
+  void _change(VoidCallback action) => setState(() {
+    action();
+    _zoomed = false;
+    _caption = false;
+  });
+  void _nextCard() {
+    if (widget.deck.index < widget.deck.cards.length - 1) {
+      _change(widget.deck.nextCard);
+    }
+  }
+
+  void _previousCard() {
+    if (widget.deck.index > 0) _change(widget.deck.previousCard);
+  }
+
+  void _showCaption() => setState(() => _caption = true);
+  void _toggleZoom() => setState(() => _zoomed = !_zoomed);
 
   void _search() {
     if (!_form.currentState!.validate()) return;
     FocusScope.of(context).unfocus();
-    setState(() => widget.deck.search(_query.text));
+    _change(() => widget.deck.search(_query.text));
   }
 
   @override
@@ -67,7 +87,57 @@ class _ExerciseCardsScreenState extends State<ExerciseCardsScreen> {
                   if (card != null) ...[
                     Text('Карточка ${deck.index + 1} из ${deck.cards.length}'),
                     const SizedBox(height: 12),
-                    ExerciseIllustration(loadType: card.loadType),
+                    HorizontalFlingRegion(
+                      key: const Key('card_gesture_region'),
+                      next: _nextCard,
+                      previous: _previousCard,
+                      child: GestureDetector(
+                        onTap: _showCaption,
+                        onDoubleTap: _toggleZoom,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Transform.scale(
+                            key: const Key('card_image_scale'),
+                            scale: _zoomed ? 2 : 1,
+                            child: ExerciseIllustration(
+                              loadType: card.loadType,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Быстрый жест по изображению — другая карточка. Двойное касание — увеличение, одиночное — подпись.',
+                    ),
+                    if (_caption)
+                      Text(
+                        'Подпись: ${card.title} — ${card.query}',
+                        key: const Key('card_caption'),
+                      ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        TextButton(
+                          onPressed: deck.index == 0 ? null : _previousCard,
+                          child: const Text('Предыдущая карточка'),
+                        ),
+                        TextButton(
+                          onPressed: deck.index >= deck.cards.length - 1
+                              ? null
+                              : _nextCard,
+                          child: const Text('Следующая карточка'),
+                        ),
+                        TextButton(
+                          onPressed: _showCaption,
+                          child: const Text('Показать подпись'),
+                        ),
+                        TextButton(
+                          onPressed: _toggleZoom,
+                          child: Text(_zoomed ? 'Уменьшить' : 'Увеличить'),
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 12),
                     const Text('Учебная иллюстрация'),
                     Semantics(
@@ -87,15 +157,14 @@ class _ExerciseCardsScreenState extends State<ExerciseCardsScreen> {
                     const SizedBox(height: 16),
                     OutlinedButton.icon(
                       key: const Key('like_button'),
-                      onPressed: () => setState(() => deck.rate(card.id, true)),
+                      onPressed: () => _change(() => deck.rate(card.id, true)),
                       icon: const Icon(Icons.thumb_up_outlined),
                       label: const Text('Нравится'),
                     ),
                     const SizedBox(height: 8),
                     OutlinedButton.icon(
                       key: const Key('dislike_button'),
-                      onPressed: () =>
-                          setState(() => deck.rate(card.id, false)),
+                      onPressed: () => _change(() => deck.rate(card.id, false)),
                       icon: const Icon(Icons.thumb_down_outlined),
                       label: const Text('Не нравится'),
                     ),
@@ -113,7 +182,7 @@ class _ExerciseCardsScreenState extends State<ExerciseCardsScreen> {
                     OutlinedButton(
                       onPressed: () {
                         _query.clear();
-                        setState(deck.restart);
+                        _change(deck.restart);
                       },
                       child: const Text('Начать заново'),
                     ),

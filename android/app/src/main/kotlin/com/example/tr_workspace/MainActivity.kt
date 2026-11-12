@@ -8,6 +8,14 @@ import android.widget.Toast
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        flutterEngine.platformViewsController.registry.registerViewFactory(
+            "trainer_workspace/gesture_surface", GestureTouchViewFactory(flutterEngine.dartExecutor.binaryMessenger)
+        )
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "trainer_workspace/gestures/config")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "get") result.success(GestureTouchView.configuration(this))
+                else result.notImplemented()
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "trainer_workspace/toast")
             .setMethodCallHandler { call, result ->
                 if (call.method == "show" && call.arguments is String) {

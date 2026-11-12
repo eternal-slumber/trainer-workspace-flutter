@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../domain/exercise_deck.dart';
+import '../../gestures/presentation/gesture_lab_screen.dart';
 import 'exercise_cards_screen.dart';
 import 'guess_screen.dart';
 
@@ -19,6 +20,11 @@ class ExamplesScreen extends StatelessWidget {
     body: SafeArea(
       child: ListView(
         children: [
+          ListTile(
+            title: const Text('Стандартные жесты'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _open(context, const GestureLabScreen()),
+          ),
           ListTile(
             title: const Text('Угадай число'),
             trailing: const Icon(Icons.chevron_right),

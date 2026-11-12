@@ -16,7 +16,16 @@ class ExerciseDeck {
   List<ExerciseCard> cards = exerciseCards;
   int index = 0;
   final ratings = <int, bool>{};
-  ExerciseCard? get current => index < cards.length ? cards[index] : null;
+  ExerciseCard? get current =>
+      index >= 0 && index < cards.length ? cards[index] : null;
+
+  void nextCard() {
+    if (index < cards.length - 1) index++;
+  }
+
+  void previousCard() {
+    if (index > 0) index--;
+  }
 
   void search(String value) {
     final q = value.trim();

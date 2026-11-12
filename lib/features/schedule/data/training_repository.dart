@@ -21,6 +21,10 @@ const trainingColors = {
   'gray': 'Серый',
 };
 
+bool canEditTraining(Map<String, dynamic> item) =>
+    const ['planned', 'cancelled'].contains(item['status']) &&
+    trainingColors.containsKey(item['color']);
+
 class TrainingSubject {
   const TrainingSubject(this.id, this.name, this.kind);
   final int id;

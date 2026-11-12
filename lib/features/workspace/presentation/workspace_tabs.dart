@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/network/api_client.dart';
+import '../../gestures/presentation/horizontal_fling_region.dart';
 import '../../schedule/data/training_repository.dart';
 import '../../schedule/presentation/new_training_screen.dart';
 import '../data/workspace_repository.dart';
@@ -33,6 +35,8 @@ class _ScheduleTabState extends State<ScheduleTab> {
   DateTime _day = DateUtils.dateOnly(DateTime.now());
   void _shift(int offset) =>
       setState(() => _day = DateTime(_day.year, _day.month, _day.day + offset));
+  void nextDay() => _shift(1);
+  void previousDay() => _shift(-1);
   @override
   Widget build(BuildContext context) => RecordListPane(
     repository: widget.repository,
@@ -55,7 +59,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
           children: [
             IconButton(
               tooltip: 'Предыдущий день',
-              onPressed: () => _shift(-1),
+              onPressed: previousDay,
               icon: const Icon(Icons.chevron_left),
             ),
             TextButton(
@@ -74,7 +78,7 @@ class _ScheduleTabState extends State<ScheduleTab> {
             ),
             IconButton(
               tooltip: 'Следующий день',
-              onPressed: () => _shift(1),
+              onPressed: nextDay,
               icon: const Icon(Icons.chevron_right),
             ),
             TextButton(
@@ -83,6 +87,22 @@ class _ScheduleTabState extends State<ScheduleTab> {
               child: const Text('Сегодня'),
             ),
           ],
+        ),
+        HorizontalFlingRegion(
+          key: const Key('day_gesture_region'),
+          next: nextDay,
+          previous: previousDay,
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Text(
+              'Смена дня: быстрый жест здесь влево — следующий, вправо — предыдущий. Прокрутка списка — вверх/вниз.',
+            ),
+          ),
         ),
         FilledButton.icon(
           onPressed: () async {
@@ -111,30 +131,122 @@ class _ScheduleTabState extends State<ScheduleTab> {
         const SizedBox(height: 12),
       ],
     ),
-    itemBuilder: (context, item) => Card(
-      child: ListTile(
-        leading: Icon(
-          Icons.circle,
-          color: scheduleSwatches[item['color']] ?? Colors.grey,
-          semanticLabel: trainingColors[item['color']] ?? 'Цвет неизвестен',
-        ),
-        title: Text(
-          '${clockTime(item['starts_at'])}–${clockTime(item['ends_at'])} · ${item['subject_name']}',
-        ),
-        subtitle: Text(
-          '${item['location']}\n${trainingStatuses[item['status']] ?? item['status']}',
-        ),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () => openWorkspace(
-          context,
-          TrainingDetailScreen(
-            repository: widget.repository,
-            id: item['id'] as int,
-          ),
-        ),
-      ),
+    itemBuilder: (context, item) => _TrainingTile(
+      key: ValueKey(item['id']),
+      repository: widget.repository,
+      item: item,
     ),
   );
+}
+
+class _TrainingTile extends StatefulWidget {
+  const _TrainingTile({
+    super.key,
+    required this.repository,
+    required this.item,
+  });
+  final WorkspaceRepository repository;
+  final Map<String, dynamic> item;
+  @override
+  State<_TrainingTile> createState() => _TrainingTileState();
+}
+
+class _TrainingTileState extends State<_TrainingTile> {
+  final _menu = GlobalKey<PopupMenuButtonState<String>>();
+  bool _busy = false;
+  String? _error;
+  Future<void> _action(String action) async {
+    if (_busy || action == 'cancel') return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final id = widget.item['id'] as int;
+      if (action == 'open') {
+        await openWorkspace(
+          context,
+          TrainingDetailScreen(repository: widget.repository, id: id),
+        );
+      } else if (action == 'edit') {
+        final current = await widget.repository.record(
+          'scheduled-trainings',
+          id,
+        );
+        if (!canEditTraining(current)) {
+          throw const ApiError(
+            'Занятие больше нельзя редактировать. Обновите расписание.',
+            statusCode: 409,
+          );
+        }
+        if (!mounted) return;
+        await openWorkspace(
+          context,
+          NewTrainingScreen(
+            repository: TrainingRepository(
+              widget.repository.auth,
+              workspace: widget.repository,
+            ),
+            initial: current,
+          ),
+        );
+        if (mounted) widget.repository.refresh();
+      }
+    } on ApiError catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    return Card(
+      child: Column(
+        children: [
+          ListTile(
+            leading: Icon(
+              Icons.circle,
+              color: scheduleSwatches[item['color']] ?? Colors.grey,
+              semanticLabel: trainingColors[item['color']] ?? 'Цвет неизвестен',
+            ),
+            title: Text(
+              '${clockTime(item['starts_at'])}–${clockTime(item['ends_at'])} · ${item['subject_name']}',
+            ),
+            subtitle: Text(
+              '${item['location']}\n${trainingStatuses[item['status']] ?? item['status']}',
+            ),
+            trailing: PopupMenuButton<String>(
+              key: _menu,
+              tooltip: 'Меню занятия: ${item['subject_name']}',
+              enabled: !_busy,
+              onSelected: _action,
+              itemBuilder: (_) => [
+                const PopupMenuItem(value: 'open', child: Text('Открыть')),
+                PopupMenuItem(
+                  value: 'edit',
+                  enabled: canEditTraining(item),
+                  child: const Text('Редактировать'),
+                ),
+                const PopupMenuItem(value: 'cancel', child: Text('Отмена')),
+              ],
+            ),
+            onTap: _busy ? null : () => _action('open'),
+            onLongPress: _busy
+                ? null
+                : () => _menu.currentState?.showButtonMenu(),
+          ),
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: errorMessage(_error!),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class SubjectsTab extends StatefulWidget {
