@@ -169,11 +169,44 @@ class ApiClient {
     await _request('DELETE', 'auth/token', token: token);
   }
 
+  Future<Map<String, dynamic>> collection(
+    String resource,
+    String token,
+    Map<String, String> query,
+  ) {
+    if (!const [
+      'trainees',
+      'training-groups',
+      'scheduled-trainings',
+    ].contains(resource)) {
+      throw ArgumentError.value(resource, 'resource');
+    }
+    return _request(
+      'GET',
+      Uri(path: resource, queryParameters: query).toString(),
+      token: token,
+      collection: true,
+    );
+  }
+
+  Future<Map<String, dynamic>> createTraining(
+    String token,
+    Map<String, dynamic> body,
+  ) => _request(
+    'POST',
+    'scheduled-trainings',
+    token: token,
+    body: body,
+    expectedStatus: 201,
+  );
+
   Future<Map<String, dynamic>> _request(
     String method,
     String path, {
     String? token,
     Map<String, dynamic>? body,
+    bool collection = false,
+    int expectedStatus = 200,
   }) async {
     if (_closed) throw const ApiError('Запрос отменён.');
     final client = _client ??= HttpClient()
@@ -258,7 +291,8 @@ class ApiClient {
           errors: errors,
         );
       }
-      if (status != 200) throw _invalidResponse;
+      if (status != expectedStatus) throw _invalidResponse;
+      if (collection) return decoded;
       final data = decoded['data'];
       if (data is! Map<String, dynamic>) throw _invalidResponse;
       return data;

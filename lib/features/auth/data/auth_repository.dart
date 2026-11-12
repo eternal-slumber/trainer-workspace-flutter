@@ -122,6 +122,19 @@ class AuthRepository extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<Map<String, dynamic>> collection(
+    String resource,
+    Map<String, String> query,
+  ) {
+    if (_token == null || _api == null) throw const ApiError('Войдите снова.');
+    return _api!.collection(resource, _token!, query);
+  }
+
+  Future<Map<String, dynamic>> createTraining(Map<String, dynamic> body) {
+    if (_token == null || _api == null) throw const ApiError('Войдите снова.');
+    return _api!.createTraining(_token!, body);
+  }
+
   void _reset(String? message) {
     _generation++;
     _api?.close();
