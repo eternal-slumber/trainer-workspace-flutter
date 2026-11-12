@@ -178,6 +178,7 @@ class ApiClient {
       'trainees',
       'training-groups',
       'scheduled-trainings',
+      'exercises',
     ].contains(resource)) {
       throw ArgumentError.value(resource, 'resource');
     }
@@ -199,6 +200,11 @@ class ApiClient {
     body: body,
     expectedStatus: 201,
   );
+
+  Future<Map<String, dynamic>> exercise(int id, String token) {
+    if (id <= 0) throw ArgumentError.value(id, 'id');
+    return _request('GET', 'exercises/$id', token: token);
+  }
 
   Future<Map<String, dynamic>> _request(
     String method,
