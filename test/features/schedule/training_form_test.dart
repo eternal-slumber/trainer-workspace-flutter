@@ -110,7 +110,7 @@ void main() {
       repository.pending!.complete();
       await tester.pumpAndSettle();
       expect(find.text('Занятие создано на устройстве'), findsOneWidget);
-      expect(find.text('№1 — Анна Примерова'), findsOneWidget);
+      expect(find.text('№4 — Анна Примерова'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -154,7 +154,7 @@ void main() {
         isFalse,
       );
       await tap(tester, 'Проверить список за выбранный день');
-      expect(find.text('Занятий за этот день нет.'), findsOneWidget);
+      expect(find.textContaining('Анна Примерова'), findsWidgets);
       await tap(tester, 'Разрешить повторное сохранение');
       repository.failure = null;
       await tap(tester, 'Сохранить');

@@ -1,0 +1,388 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../../core/network/api_client.dart';
+import '../data/workspace_repository.dart';
+import '../data/workspace_validation.dart';
+
+Future<T?> openWorkspace<T>(BuildContext context, Widget screen) async {
+  if (ModalRoute.of(context)?.isCurrent != true) return null;
+  return Navigator.of(context)
+      .push<T>(MaterialPageRoute(builder: (_) => screen));
+}
+
+Widget recordField(String label, Object? value) => Padding(
+  padding: const EdgeInsets.only(top: 12),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+      Text(
+        value == null || value.toString().trim().isEmpty
+            ? 'Не указано'
+            : value is List
+            ? value.join(', ')
+            : value.toString(),
+      ),
+    ],
+  ),
+);
+
+Widget errorMessage(String message) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 12),
+  child: Semantics(
+    liveRegion: true,
+    child: Text(message, style: const TextStyle(color: Color(0xFFC42B0B))),
+  ),
+);
+
+Widget editorBody(Widget child) => SafeArea(
+  child: Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: child,
+      ),
+    ),
+  ),
+);
+
+class DraftInput extends StatelessWidget {
+  const DraftInput({
+    super.key,
+    required this.field,
+    required this.label,
+    required this.values,
+    required this.limit,
+    this.required = false,
+    this.min,
+    this.max,
+    this.enabled = true,
+    this.errors = const {},
+    this.onChanged,
+  });
+  final String field, label;
+  final Map<String, String> values, errors;
+  final int limit;
+  final int? min, max;
+  final bool required, enabled;
+  final VoidCallback? onChanged;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: TextFormField(
+      key: ValueKey(field),
+      initialValue: values[field] ?? '',
+      enabled: enabled,
+      keyboardType: min == null
+          ? TextInputType.multiline
+          : TextInputType.number,
+      minLines: min == null && limit >= 5000 ? 2 : 1,
+      maxLines: min == null && limit >= 5000 ? 4 : 1,
+      decoration: InputDecoration(labelText: label, errorText: errors[field]),
+      onChanged: (value) {
+        values[field] = value;
+        onChanged?.call();
+      },
+      validator: (value) => min == null
+          ? textError(value, limit, required: required)
+          : numberError(value, min!, max!, required: required),
+    ),
+  );
+}
+
+class RecordView extends StatefulWidget {
+  const RecordView({
+    super.key,
+    required this.repository,
+    required this.resource,
+    required this.id,
+    required this.builder,
+  });
+  final WorkspaceRepository repository;
+  final String resource;
+  final int id;
+  final Widget Function(BuildContext, Map<String, dynamic>) builder;
+  @override
+  State<RecordView> createState() => _RecordViewState();
+}
+
+class _RecordViewState extends State<RecordView> {
+  Future<Map<String, dynamic>>? _future;
+  @override
+  void initState() {
+    super.initState();
+    widget.repository.addListener(_reload);
+  }
+
+  void _reload() {
+    if (mounted) setState(() => _future = null);
+  }
+
+  @override
+  void dispose() {
+    widget.repository.removeListener(_reload);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Map<String, dynamic>>(
+    future: _future ??= widget.repository.record(widget.resource, widget.id),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Center(
+          child: CircularProgressIndicator(semanticsLabel: 'Загружаем запись'),
+        );
+      }
+      if (snapshot.hasError) {
+        final error = snapshot.error;
+        return editorBody(
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              errorMessage(
+                error is ApiError
+                    ? error.message
+                    : 'Не удалось загрузить запись.',
+              ),
+              OutlinedButton(
+                onPressed: _reload,
+                child: const Text('Повторить'),
+              ),
+            ],
+          ),
+        );
+      }
+      return widget.builder(context, snapshot.requireData);
+    },
+  );
+}
+
+class RecordListPane extends StatefulWidget {
+  const RecordListPane({
+    super.key,
+    required this.repository,
+    required this.resource,
+    required this.header,
+    required this.itemBuilder,
+    this.query = const {},
+    this.allPages = false,
+  });
+  final WorkspaceRepository repository;
+  final String resource;
+  final Widget header;
+  final Map<String, String> query;
+  final bool allPages;
+  final Widget Function(BuildContext, Map<String, dynamic>) itemBuilder;
+  @override
+  State<RecordListPane> createState() => _RecordListPaneState();
+}
+
+class _RecordListPaneState extends State<RecordListPane> {
+  List<Map<String, dynamic>> _items = [];
+  bool _loading = true, _more = false;
+  int _page = 0, _last = 1, _request = 0;
+  ApiError? _error;
+  @override
+  void initState() {
+    super.initState();
+    widget.repository.addListener(_reload);
+    _reload();
+  }
+
+  @override
+  void didUpdateWidget(RecordListPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.resource != widget.resource ||
+        !mapEquals(oldWidget.query, widget.query)) {
+      _reload();
+    }
+  }
+
+  Future<void> _reload() async {
+    final request = ++_request;
+    setState(() {
+      _loading = true;
+      _more = false;
+      _error = null;
+      _items = [];
+      _page = 0;
+      _last = 1;
+    });
+    try {
+      final result = widget.allPages
+          ? WorkspacePage(
+              await widget.repository.all(widget.resource, query: widget.query),
+              1,
+              1,
+            )
+          : await widget.repository.page(widget.resource, query: widget.query);
+      if (mounted && request == _request) {
+        setState(() {
+          _items = result.items;
+          _page = result.page;
+          _last = result.lastPage;
+        });
+      }
+    } on ApiError catch (error) {
+      if (mounted && request == _request) setState(() => _error = error);
+    } finally {
+      if (mounted && request == _request) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _next() async {
+    if (_more || _loading || _page >= _last) return;
+    final request = _request;
+    setState(() {
+      _more = true;
+      _error = null;
+    });
+    try {
+      final result = await widget.repository.page(
+        widget.resource,
+        query: widget.query,
+        page: _page + 1,
+      );
+      if (mounted && request == _request) {
+        setState(() {
+          final ids = _items.map((v) => v['id']).toSet();
+          _items = [..._items, ...result.items.where((v) => ids.add(v['id']))];
+          _page = result.page;
+          _last = result.lastPage;
+        });
+      }
+    } on ApiError catch (error) {
+      if (mounted && request == _request) setState(() => _error = error);
+    } finally {
+      if (mounted && request == _request) setState(() => _more = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _request++;
+    widget.repository.removeListener(_reload);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: _reload,
+    child: ListView.builder(
+      padding: const EdgeInsets.all(16),
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: _items.length + 2,
+      itemBuilder: (context, index) {
+        if (index == 0) return widget.header;
+        if (index <= _items.length) {
+          return widget.itemBuilder(context, _items[index - 1]);
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_loading || _more)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            if (!_loading && _error == null && _items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Нет записей по выбранным условиям.'),
+              ),
+            if (_error != null) errorMessage(_error!.message),
+            if (!_loading && !_more && (_page < _last || _error != null))
+              OutlinedButton(
+                onPressed: _items.isEmpty ? _reload : _next,
+                child: Text(_error == null ? 'Ещё' : 'Повторить'),
+              ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+class OperationButton extends StatefulWidget {
+  const OperationButton({
+    super.key,
+    required this.label,
+    required this.run,
+    this.confirm,
+  });
+  final String label;
+  final Future<void> Function() run;
+  final String? confirm;
+  @override
+  State<OperationButton> createState() => _OperationButtonState();
+}
+
+class _OperationButtonState extends State<OperationButton> {
+  bool _busy = false;
+  String? _error;
+  Future<void> _run() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (widget.confirm != null) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(widget.label),
+            content: Text(widget.confirm!),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Отмена'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(widget.label),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true || !mounted) return;
+      }
+      await widget.run();
+    } on ApiError catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton(
+          onPressed: _busy ? null : _run,
+          child: Text(_busy ? 'Выполняем…' : widget.label),
+        ),
+        if (_error != null) errorMessage(_error!),
+      ],
+    ),
+  );
+}
+
+Widget uncertainMessage(BuildContext context) => Column(
+  crossAxisAlignment: CrossAxisAlignment.stretch,
+  children: [
+    errorMessage(
+      'Результат отправки неизвестен. Сервер мог сохранить запись. Перед новым запросом проверьте список или карточку.',
+    ),
+    OutlinedButton(
+      onPressed: () => Navigator.pop(context),
+      child: const Text('Вернуться и обновить'),
+    ),
+  ],
+);

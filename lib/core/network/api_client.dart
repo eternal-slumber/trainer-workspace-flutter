@@ -206,6 +206,69 @@ class ApiClient {
     return _request('GET', 'exercises/$id', token: token);
   }
 
+  Future<Map<String, dynamic>> workspaceRequest(
+    String token,
+    String method,
+    String resource, {
+    int? id,
+    String? action,
+    Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) {
+    const subjects = ['trainees', 'training-groups'];
+    const resources = [
+      ...subjects,
+      'scheduled-trainings',
+      'training-plans',
+      'training-notes',
+    ];
+    final valid =
+        resources.contains(resource) &&
+        (id == null || id > 0) &&
+        (method == 'GET' && action == null && resource != 'training-notes' ||
+            method == 'POST' &&
+                id == null &&
+                action == null &&
+                resource != 'training-notes' ||
+            method == 'PATCH' &&
+                id != null &&
+                action == null &&
+                resource != 'training-plans' ||
+            method == 'PUT' &&
+                id != null &&
+                resource == 'training-plans' &&
+                action == null ||
+            method == 'DELETE' &&
+                id != null &&
+                subjects.contains(resource) &&
+                action == null ||
+            method == 'POST' &&
+                id != null &&
+                subjects.contains(resource) &&
+                action == 'restore' ||
+            method == 'POST' &&
+                id != null &&
+                resource == 'training-plans' &&
+                const ['complete', 'note'].contains(action));
+    if (!valid) {
+      throw ArgumentError('Неподдерживаемый маршрут рабочего пространства.');
+    }
+    final path =
+        '$resource${id == null ? '' : '/$id'}${action == null ? '' : '/$action'}';
+    return _request(
+      method,
+      Uri(path: path, queryParameters: query.isEmpty ? null : query).toString(),
+      token: token,
+      body: body,
+      collection: method == 'GET' && id == null,
+      expectedStatus: method == 'DELETE'
+          ? 204
+          : method == 'POST' && (id == null || action == 'note')
+          ? 201
+          : 200,
+    );
+  }
+
   Future<Map<String, dynamic>> _request(
     String method,
     String path, {

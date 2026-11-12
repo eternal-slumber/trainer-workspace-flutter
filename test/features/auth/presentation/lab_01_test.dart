@@ -32,6 +32,11 @@ class _PendingLogin extends AuthRepository {
 }
 
 Future<void> tapText(WidgetTester tester, String text) async {
+  if (find.text(text).evaluate().isEmpty &&
+      find.byTooltip('Меню').evaluate().isNotEmpty) {
+    await tester.tap(find.byTooltip('Меню'));
+    await tester.pumpAndSettle();
+  }
   final target = find.text(text).last;
   await tester.ensureVisible(target);
   await tester.tap(target);
@@ -142,7 +147,8 @@ void main() {
         await tester.pumpWidget(const TrainerWorkspaceApp());
         await tapText(tester, 'Войти');
         await tapText(tester, 'Открыть демо');
-        await tester.ensureVisible(find.text('Выйти'));
+        await tester.tap(find.byTooltip('Меню'));
+        await tester.pumpAndSettle();
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
         await tapText(tester, 'Подключение');

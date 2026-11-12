@@ -140,6 +140,26 @@ class AuthRepository extends ChangeNotifier {
     return _api!.exercise(id, _token!);
   }
 
+  Future<Map<String, dynamic>> workspaceRequest(
+    String method,
+    String resource, {
+    int? id,
+    String? action,
+    Map<String, dynamic>? body,
+    Map<String, String> query = const {},
+  }) {
+    if (_token == null || _api == null) throw const ApiError('Войдите снова.');
+    return _api!.workspaceRequest(
+      _token!,
+      method,
+      resource,
+      id: id,
+      action: action,
+      body: body,
+      query: query,
+    );
+  }
+
   void _reset(String? message) {
     _generation++;
     _api?.close();

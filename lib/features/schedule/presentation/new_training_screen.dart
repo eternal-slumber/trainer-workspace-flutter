@@ -10,8 +10,17 @@ String trainingTime(BuildContext context, DateTime value) {
 }
 
 class NewTrainingScreen extends StatefulWidget {
-  const NewTrainingScreen({super.key, required this.repository});
+  const NewTrainingScreen({
+    super.key,
+    required this.repository,
+    this.initial,
+    this.initialStart,
+    this.initialSubject,
+  });
   final TrainingRepository repository;
+  final Map<String, dynamic>? initial;
+  final DateTime? initialStart;
+  final TrainingSubject? initialSubject;
 
   @override
   State<NewTrainingScreen> createState() => _NewTrainingScreenState();
@@ -32,24 +41,58 @@ class _NewTrainingScreenState extends State<NewTrainingScreen> {
   ApiError? _loadError, _error;
   ScheduledTraining? _saved;
   bool get _locked => _saving || _uncertain || _checking;
+  bool get _fixedSubject => widget.initial?['training_plan'] != null;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _start = widget.initialStart ?? _start;
+    _subject = widget.initialSubject;
+    final initial = widget.initial;
+    if (initial != null) {
+      _start = DateTime.parse(initial['starts_at']).toLocal();
+      _duration.text = DateTime.parse(initial['ends_at'])
+          .difference(_start)
+          .inMinutes
+          .toString();
+      _location.text = initial['location'] as String;
+      _notes.text = initial['notes'] as String? ?? '';
+      _color = initial['color'] as String;
+      _subject = TrainingSubject(
+        (initial['trainee_id'] ?? initial['training_group_id']) as int,
+        initial['subject_name'] as String,
+        initial['trainee_id'] != null ? SubjectKind.trainee : SubjectKind.group,
+      );
+    }
+    _kind = _subject?.kind ?? _kind;
+    if (_fixedSubject) {
+      _subjects = [_subject!];
+      _loading = false;
+    } else {
+      _load(keepCurrent: true);
+    }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool keepCurrent = false}) async {
+    final current = keepCurrent ? _subject : null;
     final number = ++_loadNumber;
     setState(() {
       _loading = true;
       _loadError = null;
-      _subject = null;
-      _subjects = [];
+      _subject = current;
+      _subjects = current == null ? [] : [current];
     });
     try {
       final values = await widget.repository.subjects(_kind);
-      if (mounted && number == _loadNumber) setState(() => _subjects = values);
+      if (mounted && number == _loadNumber) {
+        setState(
+          () => _subjects = [
+            ...values,
+            if (current != null && !values.any((v) => v.id == current.id))
+              current,
+          ],
+        );
+      }
     } on ApiError catch (error) {
       if (mounted && number == _loadNumber) setState(() => _loadError = error);
     } finally {
@@ -110,16 +153,21 @@ class _NewTrainingScreenState extends State<NewTrainingScreen> {
       _error = null;
     });
     try {
-      final saved = await widget.repository.create(
-        TrainingDraft(
-          subject: _subject!,
-          startsAt: _start,
-          duration: _duration.text,
-          location: _location.text,
-          color: _color,
-          notes: _notes.text,
-        ),
+      final draft = TrainingDraft(
+        subject: _subject!,
+        startsAt: _start,
+        duration: _duration.text,
+        location: _location.text,
+        color: _color,
+        notes: _notes.text,
       );
+      final saved = widget.initial == null
+          ? await widget.repository.create(draft)
+          : await widget.repository.update(widget.initial!['id'] as int, draft);
+      if (mounted && widget.initial != null) {
+        Navigator.of(context).pop(saved);
+        return;
+      }
       if (mounted) setState(() => _saved = saved);
     } on ApiError catch (error) {
       if (!mounted) return;
@@ -127,10 +175,11 @@ class _NewTrainingScreenState extends State<NewTrainingScreen> {
         _error = error;
         _uncertain = error.statusCode == null || error.statusCode! >= 500;
       });
-      if (error.statusCode == 422 &&
+      if (!_fixedSubject &&
+          error.statusCode == 422 &&
           (error.errors.containsKey('trainee_id') ||
               error.errors.containsKey('training_group_id'))) {
-        await _load();
+        await _load(keepCurrent: widget.initial != null);
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -220,7 +269,11 @@ class _NewTrainingScreenState extends State<NewTrainingScreen> {
     return PopScope(
       canPop: !_saving && !_checking,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Новое занятие')),
+        appBar: AppBar(
+          title: Text(
+            widget.initial == null ? 'Новое занятие' : 'Редактировать занятие',
+          ),
+        ),
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
@@ -263,68 +316,77 @@ class _NewTrainingScreenState extends State<NewTrainingScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            DropdownButtonFormField<SubjectKind>(
-                              initialValue: _kind,
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Тип получателя',
+                            if (_fixedSubject)
+                              Text(
+                                'Получатель: ${_subject!.name}. Связь с планом сохранена.',
                               ),
-                              items: [
-                                for (final kind in SubjectKind.values)
-                                  DropdownMenuItem(
-                                    value: kind,
-                                    child: Text(kind.label),
-                                  ),
-                              ],
-                              onChanged: _locked
-                                  ? null
-                                  : (value) {
-                                      setState(() {
-                                        _kind = value!;
-                                        _error = null;
-                                      });
-                                      _load();
-                                    },
-                            ),
+                            if (_fixedSubject &&
+                                _error?.errors[_kind.field] != null)
+                              _message(_error!.errors[_kind.field]!),
+                            if (!_fixedSubject)
+                              DropdownButtonFormField<SubjectKind>(
+                                initialValue: _kind,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Тип получателя',
+                                ),
+                                items: [
+                                  for (final kind in SubjectKind.values)
+                                    DropdownMenuItem(
+                                      value: kind,
+                                      child: Text(kind.label),
+                                    ),
+                                ],
+                                onChanged: _locked
+                                    ? null
+                                    : (value) {
+                                        setState(() {
+                                          _kind = value!;
+                                          _error = null;
+                                        });
+                                        _load();
+                                      },
+                              ),
                             const SizedBox(height: 16),
                             if (_loading) const LinearProgressIndicator(),
                             if (_loadError != null) ...[
                               _message(_loadError!.message),
                               OutlinedButton(
-                                onPressed: _load,
+                                onPressed: () => _load(keepCurrent: true),
                                 child: const Text('Повторить загрузку'),
                               ),
                             ] else if (!_loading && _subjects.isEmpty)
                               const Text(
                                 'Активных получателей нет. Создайте клиента или группу в веб-версии.',
                               ),
-                            DropdownButtonFormField<int>(
-                              key: ValueKey('$_kind:$_loadNumber'),
-                              initialValue: _subject?.id,
-                              isExpanded: true,
-                              decoration: InputDecoration(
-                                labelText: 'Получатель',
-                                errorText: _error?.errors[_kind.field],
+                            if (!_fixedSubject)
+                              DropdownButtonFormField<int>(
+                                key: ValueKey('$_kind:$_loadNumber'),
+                                initialValue: _subject?.id,
+                                isExpanded: true,
+                                decoration: InputDecoration(
+                                  labelText: 'Получатель',
+                                  errorText: _error?.errors[_kind.field],
+                                ),
+                                items: [
+                                  for (final value in _subjects)
+                                    DropdownMenuItem(
+                                      value: value.id,
+                                      child: Text(value.name),
+                                    ),
+                                ],
+                                onChanged: _locked || _loading
+                                    ? null
+                                    : (id) => setState(() {
+                                        _subject = _subjects.firstWhere(
+                                          (s) => s.id == id,
+                                        );
+                                        _error = null;
+                                      }),
+                                validator: (_) => _subject == null
+                                    ? 'Выберите активного получателя.'
+                                    : null,
                               ),
-                              items: [
-                                for (final value in _subjects)
-                                  DropdownMenuItem(
-                                    value: value.id,
-                                    child: Text(value.name),
-                                  ),
-                              ],
-                              onChanged: _locked || _loading
-                                  ? null
-                                  : (id) => setState(() {
-                                      _subject = _subjects.firstWhere(
-                                        (s) => s.id == id,
-                                      );
-                                      _error = null;
-                                    }),
-                              validator: (_) => _subject == null
-                                  ? 'Выберите активного получателя.'
-                                  : null,
-                            ),
                             const SizedBox(height: 16),
                             OutlinedButton(
                               onPressed: _locked ? null : _pickDate,

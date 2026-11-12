@@ -62,7 +62,7 @@ void main() {
     expect(await repository.subjects(SubjectKind.trainee), hasLength(3));
     expect(await repository.subjects(SubjectKind.group), hasLength(2));
     final saved = await repository.create(draft());
-    expect(saved.id, 1);
+    expect(saved.id, 4);
     expect(await repository.forDay(saved.startsAt.toLocal()), hasLength(1));
     await auth.signOut();
     auth.openDemo();

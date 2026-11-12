@@ -1,5 +1,6 @@
 import '../../../core/network/api_client.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../workspace/data/workspace_repository.dart';
 
 enum SubjectKind {
   trainee('Клиент', 'trainees', 'trainee_id'),
@@ -114,10 +115,12 @@ class ScheduledTraining {
 }
 
 class TrainingRepository {
-  TrainingRepository(this.auth) : _epoch = auth.navigationEpoch;
+  TrainingRepository(this.auth, {WorkspaceRepository? workspace})
+    : workspace = workspace ?? WorkspaceRepository(auth),
+      _epoch = auth.navigationEpoch;
   final AuthRepository auth;
+  final WorkspaceRepository workspace;
   final int _epoch;
-  final _demo = <ScheduledTraining>[];
   bool get isDemo => auth.isDemo;
 
   void _checkSession() {
@@ -165,13 +168,10 @@ class TrainingRepository {
   Future<List<TrainingSubject>> subjects(SubjectKind kind) async {
     _checkSession();
     if (isDemo) {
-      final names = kind == SubjectKind.trainee
-          ? ['Анна Примерова', 'Иван Учебный', 'Мария Тестовая']
-          : ['Утренняя группа', 'Вечерняя группа'];
-      return [
-        for (var i = 0; i < names.length; i++)
-          TrainingSubject(i + 1, names[i], kind),
-      ];
+      return (await workspace.all(
+        kind.resource,
+        query: {'archived': '0'},
+      )).map((item) => _subject(item, kind)).toList();
     }
     final items = await _all(kind.resource, {'archived': '0'});
     return [
@@ -190,18 +190,17 @@ class TrainingRepository {
   Future<ScheduledTraining> create(TrainingDraft draft) async {
     _checkSession();
     final body = draft.toJson();
-    if (isDemo) {
-      final training = ScheduledTraining.fromJson({
-        ...body,
-        'id': _demo.length + 1,
-        'subject_name': draft.subject.name,
-      });
-      _demo.add(training);
-      return training;
-    }
-    final response = await auth.createTraining(body);
+    final response = await workspace.save('scheduled-trainings', body);
     _checkSession();
     return ScheduledTraining.fromJson(response);
+  }
+
+  Future<ScheduledTraining> update(int id, TrainingDraft draft) async {
+    _checkSession();
+    final body = draft.toJson()..remove('status');
+    final result = await workspace.save('scheduled-trainings', body, id: id);
+    _checkSession();
+    return ScheduledTraining.fromJson(result);
   }
 
   Future<List<ScheduledTraining>> forDay(DateTime localDay) async {
@@ -212,14 +211,9 @@ class TrainingRepository {
       localDay.month,
       localDay.day + 1,
     ).toUtc();
-    if (isDemo) {
-      return _demo
-          .where((t) => !t.startsAt.isBefore(start) && t.startsAt.isBefore(end))
-          .toList();
-    }
-    return (await _all('scheduled-trainings', {
-      'from': start.toIso8601String(),
-      'to': end.toIso8601String(),
-    })).map(ScheduledTraining.fromJson).toList();
+    return (await workspace.all(
+      'scheduled-trainings',
+      query: {'from': start.toIso8601String(), 'to': end.toIso8601String()},
+    )).map(ScheduledTraining.fromJson).toList();
   }
 }

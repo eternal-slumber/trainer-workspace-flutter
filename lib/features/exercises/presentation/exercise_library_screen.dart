@@ -11,9 +11,11 @@ class ExerciseLibraryScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.deck,
+    this.select = false,
   });
   final ExerciseRepository repository;
   final ExerciseDeck deck;
+  final bool select;
   @override
   State<ExerciseLibraryScreen> createState() => _ExerciseLibraryScreenState();
 }
@@ -52,7 +54,11 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Библиотека упражнений')),
+    appBar: AppBar(
+      title: Text(
+        widget.select ? 'Выбрать упражнение' : 'Библиотека упражнений',
+      ),
+    ),
     body: SafeArea(
       child: ListenableBuilder(
         listenable: _search,
@@ -88,11 +94,12 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                     child: const Text('Найти'),
                   ),
                   const SizedBox(height: 12),
-                  OutlinedButton(
-                    onPressed: () =>
-                        _open(ExerciseCardsScreen(deck: widget.deck)),
-                    child: const Text('Учебные карточки'),
-                  ),
+                  if (!widget.select)
+                    OutlinedButton(
+                      onPressed: () =>
+                          _open(ExerciseCardsScreen(deck: widget.deck)),
+                      child: const Text('Учебные карточки'),
+                    ),
                   const SizedBox(height: 24),
                 ],
               );
@@ -165,12 +172,20 @@ class _ExerciseLibraryScreenState extends State<ExerciseLibraryScreen> {
                   ].join('\n'),
                 ),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _open(
-                  ExerciseDetailScreen(
-                    repository: widget.repository,
-                    id: exercise.id,
-                  ),
-                ),
+                onTap: () {
+                  if (widget.select) {
+                    if (ModalRoute.of(context)?.isCurrent == true) {
+                      Navigator.pop(context, exercise);
+                    }
+                    return;
+                  }
+                  _open(
+                    ExerciseDetailScreen(
+                      repository: widget.repository,
+                      id: exercise.id,
+                    ),
+                  );
+                },
               ),
             );
           },
