@@ -5,6 +5,7 @@ import '../features/auth/presentation/welcome_screen.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/home/presentation/home_screen.dart';
+import '../features/media/presentation/materials_button.dart';
 import 'auth_scope.dart';
 
 class TrainerWorkspaceApp extends StatefulWidget {
@@ -20,7 +21,17 @@ class _TrainerWorkspaceAppState extends State<TrainerWorkspaceApp> {
   late final _auth = widget.authRepository ?? AuthRepository();
 
   @override
+  void initState() {
+    super.initState();
+    _auth.addListener(_publishMediaSession);
+    _publishMediaSession();
+  }
+
+  void _publishMediaSession() => publishMediaSession(_auth);
+
+  @override
   void dispose() {
+    _auth.removeListener(_publishMediaSession);
     if (widget.authRepository == null) _auth.dispose();
     super.dispose();
   }

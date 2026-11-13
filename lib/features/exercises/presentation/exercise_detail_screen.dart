@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../media/presentation/materials_button.dart';
 import '../data/exercise_repository.dart';
 import 'exercise_illustration.dart';
 
@@ -96,6 +97,11 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                     ExerciseIllustration(loadType: exercise.loadType),
                     const SizedBox(height: 8),
                     const Text('Учебная иллюстрация'),
+                    MaterialsButton(
+                      auth: widget.repository.auth,
+                      ownerType: 'exercise',
+                      ownerId: widget.id,
+                    ),
                     _field('Описание', exercise.description),
                     _field('Цель', exercise.goal),
                     _field('Сложность', exercise.difficulty),

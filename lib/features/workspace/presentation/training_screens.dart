@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../media/presentation/materials_button.dart';
+
 import '../../schedule/data/training_repository.dart';
 import '../../schedule/presentation/new_training_screen.dart';
 import '../data/workspace_repository.dart';
@@ -48,6 +50,11 @@ class TrainingDetailScreen extends StatelessWidget {
                 trainingColors[training['color']] ?? training['color'],
               ),
               recordField('Заметки', training['notes']),
+              MaterialsButton(
+                auth: repository.auth,
+                ownerType: 'scheduled_training',
+                ownerId: id,
+              ),
               if (canEditTraining(training))
                 OutlinedButton(
                   onPressed: () async {
