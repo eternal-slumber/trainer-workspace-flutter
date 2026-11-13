@@ -7,6 +7,8 @@ import '../../examples/presentation/examples_screen.dart';
 import '../../exercises/data/exercise_repository.dart';
 import '../../exercises/presentation/exercise_library_screen.dart';
 import '../../workspace/data/workspace_repository.dart';
+import '../../drafts/presentation/note_drafts_screen.dart';
+import '../../statistics/presentation/statistics_screen.dart';
 import '../../workspace/presentation/appearance_screen.dart';
 import '../../workspace/presentation/workspace_tabs.dart';
 import '../../workspace/presentation/workspace_widgets.dart';
@@ -41,6 +43,16 @@ class _HomeScreenState extends State<HomeScreen> {
               enabled: !auth.signingOut,
               onSelected: (value) {
                 switch (value) {
+                  case 'statistics':
+                    openWorkspace(
+                      context,
+                      StatisticsScreen(repository: workspace),
+                    );
+                  case 'drafts':
+                    openWorkspace(
+                      context,
+                      NoteDraftsScreen(workspace: workspace),
+                    );
                   case 'library':
                     openWorkspace(
                       context,
@@ -62,6 +74,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
               },
               itemBuilder: (_) => const [
+                PopupMenuItem(value: 'statistics', child: Text('Статистика')),
+                PopupMenuItem(value: 'drafts', child: Text('Черновики')),
                 PopupMenuItem(
                   value: 'library',
                   child: Text('Библиотека упражнений'),

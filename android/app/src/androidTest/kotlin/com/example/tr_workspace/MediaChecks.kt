@@ -27,7 +27,8 @@ class MediaChecks : Instrumentation() {
         try {
             repositoryChecks()
             playerChecks()
-            result.putString("stream", "Media checks passed: isolation, atomic index, files, import, EXIF, player, lifecycle")
+            WorkspaceChecks(this).run()
+            result.putString("stream", "Media and workspace checks passed: storage, SQLite migration/isolation, charts, WebView orientation/timer, playback and lifecycle")
             finish(Activity.RESULT_OK, result)
         } catch (error: Throwable) {
             result.putString("stream", error.stackTraceToString())

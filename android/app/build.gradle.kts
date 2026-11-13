@@ -50,6 +50,8 @@ flutter {
 }
 
 dependencies {
+    implementation("com.androidplot:androidplot-core:1.5.11")
+    implementation("androidx.webkit:webkit:1.17.1")
     implementation("androidx.activity:activity:1.8.1")
     implementation("androidx.camera:camera-camera2:1.6.2")
     implementation("androidx.camera:camera-lifecycle:1.6.2")

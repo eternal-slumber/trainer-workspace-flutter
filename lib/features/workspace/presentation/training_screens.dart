@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../media/presentation/materials_button.dart';
+import '../../local/presentation/local_tool_button.dart';
 
 import '../../schedule/data/training_repository.dart';
 import '../../schedule/presentation/new_training_screen.dart';
@@ -41,6 +42,15 @@ class TrainingDetailScreen extends StatelessWidget {
               recordField('Начало', localDate(training['starts_at'])),
               recordField('Окончание', localDate(training['ends_at'])),
               recordField('Место', training['location']),
+              OutlinedButton(
+                onPressed: () => openLocalTool(
+                  context,
+                  repository.auth,
+                  'location',
+                  {'training_id': id, 'location': training['location']},
+                ),
+                child: const Text('Координаты места'),
+              ),
               recordField(
                 'Статус',
                 trainingStatuses[training['status']] ?? training['status'],

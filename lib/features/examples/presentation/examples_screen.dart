@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../app/auth_scope.dart';
+import '../../local/presentation/local_tool_button.dart';
+
 import '../domain/exercise_deck.dart';
 import '../../gestures/presentation/gesture_lab_screen.dart';
 import 'exercise_cards_screen.dart';
@@ -20,6 +23,27 @@ class ExamplesScreen extends StatelessWidget {
     body: SafeArea(
       child: ListView(
         children: [
+          ListTile(
+            title: const Text('Круговая диаграмма'),
+            onTap: () => openLocalTool(context, AuthScope.of(context), 'pie', {
+              'title': 'Bananas, Kiwi, Oranges, Cream',
+              'categories': [
+                {'label': 'Bananas', 'value': 25, 'color': 0xffffd54f},
+                {'label': 'Kiwi', 'value': 25, 'color': 0xff70a94c},
+                {'label': 'Oranges', 'value': 25, 'color': 0xffff8b35},
+                {'label': 'Cream', 'value': 25, 'color': 0xffffffff},
+              ],
+            }),
+          ),
+          ListTile(
+            title: const Text('SQLite'),
+            onTap: () =>
+                openLocalTool(context, AuthScope.of(context), 'sqlite'),
+          ),
+          ListTile(
+            title: const Text('HTML и ориентация'),
+            onTap: () => openLocalTool(context, AuthScope.of(context), 'html'),
+          ),
           ListTile(
             title: const Text('Стандартные жесты'),
             trailing: const Icon(Icons.chevron_right),

@@ -14,6 +14,8 @@ import 'package:tr_workspace/features/workspace/presentation/plan_editor_screen.
 import 'package:tr_workspace/features/workspace/presentation/plan_screens.dart';
 import 'package:tr_workspace/features/workspace/presentation/subject_screens.dart';
 
+import '../../support/local_store.dart';
+
 Future<void> tap(WidgetTester tester, String text) async {
   final target = find.text(text).last;
   await tester.ensureVisible(target);
@@ -49,11 +51,14 @@ class _PendingRepository extends WorkspaceRepository {
 void main() {
   late AuthRepository auth;
   late _PendingRepository repository;
+  late TestLocalStore local;
   setUp(() {
+    local = TestLocalStore()..install();
     auth = AuthRepository()..openDemo();
     repository = _PendingRepository(auth);
   });
   tearDown(() {
+    local.dispose();
     repository.dispose();
     auth.dispose();
   });

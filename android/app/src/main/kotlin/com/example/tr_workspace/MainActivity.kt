@@ -9,12 +9,16 @@ import android.content.Intent
 class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        LocalToolsChannel.register(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "trainer_workspace/media")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "session" -> {
                         MediaSession.key = call.arguments as? String
                         MediaSession.activity?.get()?.let {
+                            if (it.sessionKey != MediaSession.key) it.finish()
+                        }
+                        LocalToolsChannel.activity?.get()?.let {
                             if (it.sessionKey != MediaSession.key) it.finish()
                         }
                         result.success(null)

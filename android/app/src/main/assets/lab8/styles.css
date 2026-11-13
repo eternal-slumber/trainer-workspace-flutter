@@ -1,0 +1,21 @@
+:root { color-scheme: light; font: 100%/1.5 system-ui, sans-serif; color: #183d35; background: #f2f5ee; }
+body { margin: 0; }
+main { max-width: 38rem; margin: auto; padding: 1rem; text-align: center; }
+h1, h2, p { margin: .5rem 0; }
+time { display: block; font-size: clamp(2rem, 8vw, 3rem); font-variant-numeric: tabular-nums; }
+.character { max-width: 20rem; margin: auto; }
+svg { width: 100%; height: auto; overflow: visible; }
+svg path { fill: none; stroke: #214d45; stroke-width: 7; stroke-linecap: round; }
+svg circle { fill: #eec36b; stroke: #214d45; stroke-width: 4; }
+svg text { font-size: 22px; fill: #214d45; }
+.athlete { transform-origin: 120px 142px; animation: squat 1.5s ease-in-out infinite; }
+.sleeper { display: none; animation: breathe 3s ease-in-out infinite; transform-origin: center; }
+body[data-active="false"] * { animation-play-state: paused !important; }
+output { display: block; font-size: 2rem; font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+button { font: inherit; min-height: 3rem; padding: .5rem 1rem; background: #214d45; color: white; border: 2px solid transparent; border-radius: .5rem; cursor: pointer; }
+button:focus-visible { outline: 3px solid #a45d10; outline-offset: 3px; }
+@keyframes squat { 50% { transform: translateY(12px) scaleY(.87); } }
+@keyframes breathe { 50% { transform: scale(1.025); } }
+@media (orientation: landscape) { .athlete { display: none; } .sleeper { display: initial; } .character { max-width: 15rem; } }
+@media (prefers-reduced-motion: reduce) { .athlete, .sleeper { animation: none; } }

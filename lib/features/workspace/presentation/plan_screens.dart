@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../drafts/data/note_draft_repository.dart';
 import '../data/workspace_repository.dart';
 import '../data/workspace_validation.dart';
 import 'plan_editor_screen.dart';
@@ -223,7 +226,94 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   late final _tags = List<String>.from(widget.initial?['tags'] as List? ?? []);
   Map<String, String> _errors = {};
   String? _message;
-  bool _busy = false, _uncertain = false;
+  late final _drafts = NoteDraftRepository(widget.repository);
+  late Map<String, dynamic>? _baseNote = widget.initial;
+  Map<String, dynamic>? _serverNote;
+  bool _conflict = false, _busy = false, _loading = true;
+  String? _loadError;
+  String _draftState = 'draft';
+  @override
+  void initState() {
+    super.initState();
+    _loadDraft();
+  }
+
+  Future<void> _loadDraft() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
+    try {
+      final draft = _drafts.store.available
+          ? await _drafts.read(widget.planId)
+          : null;
+      if (!mounted) return;
+      if (draft != null) {
+        for (final key in _values.keys) {
+          _values[key] = draft[key] as String;
+        }
+        _tags.clear();
+        _tags.addAll(
+          List<String>.from(jsonDecode(draft['tags_json'] as String) as List),
+        );
+        final base = draft['base_note_json'] as String?;
+        _baseNote = base == null
+            ? null
+            : Map<String, dynamic>.from(jsonDecode(base) as Map);
+        _draftState = draft['state'] as String;
+        _message = _draftState == 'uncertain' || _draftState == 'sending'
+            ? 'Результат прошлой отправки неизвестен. Перед отправкой проверим актуальный план.'
+            : 'Восстановлен черновик с устройства. На сервер он ещё не сохранён.';
+      }
+    } on ApiError catch (error) {
+      if (mounted) _loadError = error.message;
+    } on FormatException {
+      if (mounted) {
+        _loadError =
+            'Не удалось прочитать черновик. Он сохранён на устройстве.';
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Map<String, dynamic> _currentDraft() => {
+    'training_plan_id': widget.planId,
+    'training_note_id': _baseNote?['id'],
+    'base_note_json': _baseNote == null ? null : jsonEncode(_baseNote),
+    ..._values,
+    'tags_json': jsonEncode(_tags),
+    'state': _draftState == 'uncertain' || _draftState == 'sending'
+        ? 'uncertain'
+        : 'draft',
+    'last_error': null,
+  };
+
+  Future<void> _saveDraft() async {
+    if (_busy) return;
+    if (_tag.text.trim().isNotEmpty) {
+      _addTag();
+      if (_tag.text.trim().isNotEmpty) return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      await _drafts.save(_currentDraft());
+      if (mounted) {
+        setState(
+          () => _message =
+              'Черновик сохранён на устройстве. Отправка выполняется отдельно.',
+        );
+      }
+    } on ApiError catch (error) {
+      if (mounted) setState(() => _message = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   void dispose() {
     _tag.dispose();
@@ -244,7 +334,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (_busy || _uncertain || !_form.currentState!.validate()) return;
+    if (_busy || !_form.currentState!.validate()) return;
     if (_tag.text.trim().isNotEmpty) {
       setState(() => _message = 'Добавьте введённую метку или очистите поле.');
       return;
@@ -254,40 +344,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       _errors = {};
       _message = null;
     });
-    bool sending = false;
     try {
-      final body = noteBody(_values, tags: _tags);
-      final current = await widget.repository.record(
-        'training-plans',
-        widget.planId,
-      );
-      final existing = current['training_note'] as Map<String, dynamic>?;
-      if (current['status'] != 'completed' ||
-          widget.initial == null && existing != null ||
-          widget.initial != null && existing?['id'] != widget.initial!['id']) {
-        throw const ApiError(
-          'Состояние плана изменилось. Вернитесь в карточку и обновите данные.',
-          statusCode: 409,
-        );
-      }
-      sending = true;
-      if (existing == null) {
-        await widget.repository.createNote(widget.planId, body);
-      } else {
-        await widget.repository.save(
-          'training-notes',
-          body,
-          id: existing['id'] as int,
-        );
-      }
+      final draft = _currentDraft();
+      await _drafts.send(draft);
       if (mounted) Navigator.pop(context);
     } on ApiError catch (error) {
       if (mounted) {
         setState(() {
           _errors = Map.of(error.errors);
           _message = error.message;
-          _uncertain =
-              sending && (error.statusCode == null || error.statusCode! >= 500);
+          if (error is NoteDraftConflict) {
+            _serverNote = error.serverNote;
+            _conflict = true;
+          }
+          _draftState = error.statusCode == null || error.statusCode! >= 500
+              ? 'uncertain'
+              : 'error';
         });
       }
     } finally {
@@ -310,7 +382,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           DropdownMenuItem(value: entry.key, child: Text(entry.value)),
       ],
       validator: (value) => value == null ? 'Выберите значение.' : null,
-      onChanged: _busy || _uncertain
+      onChanged: _busy
           ? null
           : (value) => setState(() {
               _values[field] = value!;
@@ -320,65 +392,114 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   );
   @override
   Widget build(BuildContext context) {
-    final locked = _busy || _uncertain;
+    final locked = _busy;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
         appBar: AppBar(title: const Text('Заметка по результатам')),
-        body: editorBody(
-          Form(
-            key: _form,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _choice('intensity', 'Интенсивность', intensityLabels),
-                _choice('result', 'Результат', resultLabels),
-                DraftInput(
-                  field: 'note',
-                  label: 'Заметка',
-                  values: _values,
-                  limit: 20000,
-                  required: true,
-                  enabled: !locked,
-                  errors: _errors,
-                  onChanged: () => setState(() => _errors.remove('note')),
-                ),
-                TextField(
-                  controller: _tag,
-                  enabled: !locked,
-                  decoration: const InputDecoration(labelText: 'Новая метка'),
-                  onSubmitted: (_) => _addTag(),
-                ),
-                OutlinedButton(
-                  onPressed: locked ? null : _addTag,
-                  child: const Text('Добавить метку'),
-                ),
-                Wrap(
-                  spacing: 8,
+        body: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _loadError != null
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    for (final tag in _tags)
-                      InputChip(
-                        label: Text(tag),
-                        onDeleted: locked
-                            ? null
-                            : () => setState(() => _tags.remove(tag)),
-                      ),
+                    Text(_loadError!),
+                    OutlinedButton(
+                      onPressed: _loadDraft,
+                      child: const Text('Повторить'),
+                    ),
                   ],
                 ),
-                for (final entry in _errors.entries.where(
-                  (e) => e.key == 'tags' || e.key.startsWith('tags.'),
-                ))
-                  errorMessage(entry.value),
-                if (_message != null) errorMessage(_message!),
-                if (_uncertain) uncertainMessage(context),
-                FilledButton(
-                  onPressed: locked ? null : _save,
-                  child: Text(_busy ? 'Сохраняем…' : 'Сохранить заметку'),
+              )
+            : editorBody(
+                Form(
+                  key: _form,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _choice('intensity', 'Интенсивность', intensityLabels),
+                      _choice('result', 'Результат', resultLabels),
+                      DraftInput(
+                        field: 'note',
+                        label: 'Заметка',
+                        values: _values,
+                        limit: 20000,
+                        required: true,
+                        enabled: !locked,
+                        errors: _errors,
+                        onChanged: () => setState(() => _errors.remove('note')),
+                      ),
+                      TextField(
+                        controller: _tag,
+                        enabled: !locked,
+                        decoration: const InputDecoration(
+                          labelText: 'Новая метка',
+                        ),
+                        onSubmitted: (_) => _addTag(),
+                      ),
+                      OutlinedButton(
+                        onPressed: locked ? null : _addTag,
+                        child: const Text('Добавить метку'),
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          for (final tag in _tags)
+                            InputChip(
+                              label: Text(tag),
+                              onDeleted: locked
+                                  ? null
+                                  : () => setState(() => _tags.remove(tag)),
+                            ),
+                        ],
+                      ),
+                      for (final entry in _errors.entries.where(
+                        (e) => e.key == 'tags' || e.key.startsWith('tags.'),
+                      ))
+                        errorMessage(entry.value),
+                      if (_message != null) errorMessage(_message!),
+                      if (_conflict) ...[
+                        OutlinedButton(
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('Серверная версия'),
+                              content: SingleChildScrollView(
+                                child: SelectableText(
+                                  _serverNote == null
+                                      ? 'На сервере заметки сейчас нет.'
+                                      : '${_serverNote!['intensity']} · ${_serverNote!['result']}\n${_serverNote!['tags']}\n${_serverNote!['note']}',
+                                ),
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text('Закрыть'),
+                                ),
+                              ],
+                            ),
+                          ),
+                          child: const Text('Показать серверную версию'),
+                        ),
+                        const Text(
+                          'Локальная версия доступна для копирования:',
+                        ),
+                        SelectableText(_values['note']!),
+                      ],
+                      if (_drafts.store.available)
+                        OutlinedButton(
+                          onPressed: locked ? null : _saveDraft,
+                          child: const Text('Сохранить черновик на устройстве'),
+                        ),
+                      FilledButton(
+                        onPressed: locked ? null : _save,
+                        child: Text(_busy ? 'Сохраняем…' : 'Сохранить заметку'),
+                      ),
+                    ],
+                  ),
                 ),
-              ],
-            ),
-          ),
-        ),
+              ),
       ),
     );
   }

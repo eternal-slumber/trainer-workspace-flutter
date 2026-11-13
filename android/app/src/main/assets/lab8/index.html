@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src 'self' data:; connect-src 'none'">
+  <title>Тренировка и отдых</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Hello world!</h1>
+    <p>Локальная миниатюра · без сети</p>
+    <time id="clock" aria-label="Текущее время">00:00:00</time>
+    <div class="character" role="img" aria-label="Персонаж тренируется или отдыхает">
+      <svg viewBox="0 0 240 160" aria-hidden="true">
+        <path class="floor" d="M15 145H225" />
+        <g class="athlete">
+          <circle cx="120" cy="30" r="17" />
+          <path d="M120 48V96M120 62L80 85M120 62L160 85M120 96L90 139M120 96L150 139" />
+          <path class="weight" d="M65 82H95M145 82H175M69 73V91M91 73V91M149 73V91M171 73V91" />
+        </g>
+        <g class="sleeper">
+          <path d="M35 128H210M42 128V147M204 128V147M70 111H180" />
+          <circle cx="55" cy="106" r="15" />
+          <text x="154" y="60">Z z</text>
+        </g>
+      </svg>
+    </div>
+    <h2 id="mode">Тренировка</h2>
+    <section aria-label="Таймер отдыха">
+      <p>Отдых на 30 секунд</p>
+      <output id="remaining" aria-live="polite">30</output>
+      <div class="actions">
+        <button id="toggle" type="button">Запустить</button>
+        <button id="reset" type="button">Сбросить</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
