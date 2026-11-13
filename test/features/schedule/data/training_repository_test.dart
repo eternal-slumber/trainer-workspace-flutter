@@ -61,9 +61,13 @@ void main() {
     final repository = TrainingRepository(auth);
     expect(await repository.subjects(SubjectKind.trainee), hasLength(3));
     expect(await repository.subjects(SubjectKind.group), hasLength(2));
+    final before = await repository.forDay(draft().startsAt.toLocal());
     final saved = await repository.create(draft());
     expect(saved.id, 4);
-    expect(await repository.forDay(saved.startsAt.toLocal()), hasLength(1));
+    expect(
+      await repository.forDay(saved.startsAt.toLocal()),
+      hasLength(before.length + 1),
+    );
     await auth.signOut();
     auth.openDemo();
     await expectLater(
@@ -71,8 +75,9 @@ void main() {
       throwsA(isA<ApiError>()),
     );
     expect(
-      await TrainingRepository(auth).forDay(saved.startsAt.toLocal()),
-      isEmpty,
+      (await TrainingRepository(auth).forDay(saved.startsAt.toLocal()))
+          .map((item) => item.id),
+      before.map((item) => item.id),
     );
   });
 

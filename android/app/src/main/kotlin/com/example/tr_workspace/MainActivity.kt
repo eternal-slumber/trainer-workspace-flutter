@@ -9,6 +9,9 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         flutterEngine.platformViewsController.registry.registerViewFactory(
+            "trainer_workspace/number_gestures", NumberGestureViewFactory(flutterEngine.dartExecutor.binaryMessenger)
+        )
+        flutterEngine.platformViewsController.registry.registerViewFactory(
             "trainer_workspace/gesture_surface", GestureTouchViewFactory(flutterEngine.dartExecutor.binaryMessenger)
         )
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "trainer_workspace/gestures/config")

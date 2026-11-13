@@ -73,6 +73,8 @@ class _PlanEditorScreenState extends State<PlanEditorScreen> {
     int? min,
     int? max,
   }) => DraftInput(
+    key: ValueKey((_draft, key)),
+    gestureInput: min != null,
     field: key,
     label: label,
     values: _draft.values,
@@ -277,6 +279,8 @@ class _BlockEditorState extends State<_BlockEditor> {
     int? min,
     int? max,
   }) => DraftInput(
+    key: ValueKey((widget.block, field)),
+    gestureInput: min != null,
     field: field,
     label: label,
     values: widget.block.values,
@@ -451,6 +455,8 @@ class _ExerciseEditorState extends State<_ExerciseEditor> {
     int? min,
     int? max,
   }) => DraftInput(
+    key: ValueKey((widget.draft, field)),
+    gestureInput: min != null,
     field: field,
     label: label,
     values: widget.draft.values,

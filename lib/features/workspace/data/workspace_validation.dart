@@ -1,4 +1,6 @@
 import '../../../core/network/api_client.dart';
+import '../../../core/validation/number_input.dart';
+export '../../../core/validation/number_input.dart' show numberError;
 
 const subjectResources = ['trainees', 'training-groups'];
 const trainingStatuses = {
@@ -39,17 +41,6 @@ String? textError(String? value, int max, {bool required = false}) {
   final text = value?.trim() ?? '';
   if (required && text.isEmpty) return 'Обязательное поле.';
   return text.length > max ? 'Не более $max символов.' : null;
-}
-
-String? numberError(String? value, int min, int max, {bool required = false}) {
-  final text = value?.trim() ?? '';
-  if (text.isEmpty && !required) return null;
-  final number = text.length <= 10 && RegExp(r'^\d+$').hasMatch(text)
-      ? int.tryParse(text)
-      : null;
-  return number == null || number < min || number > max
-      ? 'Целое число от $min до $max.'
-      : null;
 }
 
 String? nullableText(String? value) =>

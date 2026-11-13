@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../number_gestures/presentation/gesture_number_screen.dart';
 import '../data/workspace_repository.dart';
 import '../data/workspace_validation.dart';
 
@@ -49,7 +50,7 @@ Widget editorBody(Widget child) => SafeArea(
   ),
 );
 
-class DraftInput extends StatelessWidget {
+class DraftInput extends StatefulWidget {
   const DraftInput({
     super.key,
     required this.field,
@@ -62,33 +63,115 @@ class DraftInput extends StatelessWidget {
     this.enabled = true,
     this.errors = const {},
     this.onChanged,
+    this.gestureInput = false,
   });
   final String field, label;
   final Map<String, String> values, errors;
   final int limit;
   final int? min, max;
   final bool required, enabled;
+  final bool gestureInput;
   final VoidCallback? onChanged;
+  @override
+  State<DraftInput> createState() => _DraftInputState();
+}
+
+class _DraftInputState extends State<DraftInput> {
+  late final _controller = TextEditingController(
+    text: widget.values[widget.field] ?? '',
+  );
+  final _focus = FocusNode();
+  Route<GestureNumberResult>? _gestureRoute;
+  NavigatorState? _gestureNavigator;
+  String? _validate(String? value) => widget.min == null
+      ? textError(value, widget.limit, required: widget.required)
+      : numberError(value, widget.min!, widget.max!, required: widget.required);
+  @override
+  void didUpdateWidget(DraftInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final value = widget.values[widget.field] ?? '';
+    if (_controller.text != value) _controller.text = value;
+  }
+
+  @override
+  void dispose() {
+    final route = _gestureRoute, navigator = _gestureNavigator;
+    if (route != null && navigator != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (navigator.mounted && route.isActive) navigator.removeRoute(route);
+      });
+    }
+    _controller.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _gesture() async {
+    if (!widget.enabled || ModalRoute.of(context)?.isCurrent != true) return;
+    FocusScope.of(context).unfocus();
+    final navigator = Navigator.of(context);
+    final route = MaterialPageRoute<GestureNumberResult>(
+      builder: (_) => GestureNumberScreen(
+        label: widget.label,
+        initialValue: _controller.text,
+        optional: !widget.required,
+        validator: _validate,
+      ),
+    );
+    _gestureRoute = route;
+    _gestureNavigator = navigator;
+    GestureNumberResult? result;
+    try {
+      result = await navigator.push(route);
+    } finally {
+      _gestureRoute = null;
+      _gestureNavigator = null;
+    }
+    if (!mounted || !widget.enabled || result == null) return;
+    if (result.keyboard) {
+      _focus.requestFocus();
+      return;
+    }
+    if (result.value == null && widget.required) return;
+    final text = result.value?.toString() ?? '';
+    if (_validate(text) != null) return;
+    _controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    widget.values[widget.field] = text;
+    widget.onChanged?.call();
+  }
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: TextFormField(
-      key: ValueKey(field),
-      initialValue: values[field] ?? '',
-      enabled: enabled,
-      keyboardType: min == null
+      key: ValueKey(widget.field),
+      controller: _controller,
+      focusNode: _focus,
+      enabled: widget.enabled,
+      keyboardType: widget.min == null
           ? TextInputType.multiline
           : TextInputType.number,
-      minLines: min == null && limit >= 5000 ? 2 : 1,
-      maxLines: min == null && limit >= 5000 ? 4 : 1,
-      decoration: InputDecoration(labelText: label, errorText: errors[field]),
+      minLines: widget.min == null && widget.limit >= 5000 ? 2 : 1,
+      maxLines: widget.min == null && widget.limit >= 5000 ? 4 : 1,
+      decoration: InputDecoration(
+        labelText: widget.label,
+        errorText: widget.errors[widget.field],
+        suffixIcon: widget.gestureInput && widget.min != null
+            ? IconButton(
+                tooltip: 'Ввести жестами: ${widget.label}',
+                onPressed: widget.enabled ? _gesture : null,
+                icon: const Icon(Icons.draw_outlined),
+              )
+            : null,
+      ),
       onChanged: (value) {
-        values[field] = value;
-        onChanged?.call();
+        widget.values[widget.field] = value;
+        widget.onChanged?.call();
       },
-      validator: (value) => min == null
-          ? textError(value, limit, required: required)
-          : numberError(value, min!, max!, required: required),
+      validator: _validate,
     ),
   );
 }
