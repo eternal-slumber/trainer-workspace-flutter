@@ -63,7 +63,7 @@ void main() {
     expect(await repository.subjects(SubjectKind.group), hasLength(2));
     final before = await repository.forDay(draft().startsAt.toLocal());
     final saved = await repository.create(draft());
-    expect(saved.id, 4);
+    expect(saved.id, 7);
     expect(
       await repository.forDay(saved.startsAt.toLocal()),
       hasLength(before.length + 1),

@@ -4,7 +4,10 @@ import '../../../core/network/api_client.dart';
 import '../data/exercise_repository.dart';
 
 class ExerciseSearchController extends ChangeNotifier {
-  ExerciseSearchController(this.repository);
+  ExerciseSearchController(this.repository) {
+    repository.addListener(_refresh);
+  }
+  void _refresh() => search(query);
   final ExerciseRepository repository;
   List<Exercise> items = [];
   String query = '';
@@ -64,6 +67,7 @@ class ExerciseSearchController extends ChangeNotifier {
 
   @override
   void dispose() {
+    repository.removeListener(_refresh);
     _disposed = true;
     _request++;
     super.dispose();

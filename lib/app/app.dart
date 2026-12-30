@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/theme/app_theme.dart';
 import '../features/auth/presentation/welcome_screen.dart';
@@ -47,41 +48,15 @@ class _TrainerWorkspaceAppState extends State<TrainerWorkspaceApp> {
           title: 'Trainer Workspace',
           debugShowCheckedModeBanner: false,
           theme: buildAppTheme(),
+          darkTheme: buildAppTheme(brightness: Brightness.dark),
+          locale: const Locale('ru'),
+          supportedLocales: const [Locale('ru')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
           home: _auth.user != null
               ? const HomeScreen()
-              : _auth.showLogin
+              : _auth.showLogin && !_auth.isDemo
               ? const LoginScreen()
               : const WelcomeScreen(),
-          builder: (context, child) => _auth.isDemo
-              ? ColoredBox(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  child: SafeArea(
-                    child: Column(
-                      children: [
-                        Material(
-                          color: const Color(0xFFFFE6DE),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: Padding(
-                              padding: const EdgeInsets.all(6),
-                              child: Text(
-                                'Демонстрационные данные',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  height: 1.3,
-                                  color: Color(0xFF1B1B18),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(child: child!),
-                      ],
-                    ),
-                  ),
-                )
-              : child!,
         ),
       ),
     );

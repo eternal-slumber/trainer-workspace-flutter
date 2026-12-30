@@ -6,10 +6,64 @@ import '../../number_gestures/presentation/gesture_number_screen.dart';
 import '../data/workspace_repository.dart';
 import '../data/workspace_validation.dart';
 
-Future<T?> openWorkspace<T>(BuildContext context, Widget screen) async {
+class SectionHeading extends StatelessWidget {
+  const SectionHeading({super.key, this.title, required this.description});
+  final String? title;
+  final String description;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title != null) ...[
+          Semantics(
+            header: true,
+            child: Text(
+              title!,
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+          ),
+          const SizedBox(height: 4),
+        ],
+        Text(
+          description,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class StatusBadge extends StatelessWidget {
+  const StatusBadge(this.label, {super.key});
+  final String label;
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      border: Border.all(color: Theme.of(context).dividerColor),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+  );
+}
+
+Future<T?> openWorkspace<T>(
+  BuildContext context,
+  Widget screen, {
+  String? routeName,
+}) async {
   if (ModalRoute.of(context)?.isCurrent != true) return null;
-  return Navigator.of(context)
-      .push<T>(MaterialPageRoute(builder: (_) => screen));
+  return Navigator.of(context).push<T>(
+    MaterialPageRoute(
+      settings: RouteSettings(name: routeName),
+      builder: (_) => screen,
+    ),
+  );
 }
 
 Widget recordField(String label, Object? value) => Padding(
@@ -33,7 +87,12 @@ Widget errorMessage(String message) => Padding(
   padding: const EdgeInsets.symmetric(vertical: 12),
   child: Semantics(
     liveRegion: true,
-    child: Text(message, style: const TextStyle(color: Color(0xFFC42B0B))),
+    child: Builder(
+      builder: (context) => Text(
+        message,
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      ),
+    ),
   ),
 );
 
@@ -252,12 +311,16 @@ class RecordListPane extends StatefulWidget {
     required this.itemBuilder,
     this.query = const {},
     this.allPages = false,
+    this.headerBuilder,
+    this.emptyMessage = 'Нет записей по выбранным условиям.',
   });
   final WorkspaceRepository repository;
   final String resource;
   final Widget header;
   final Map<String, String> query;
   final bool allPages;
+  final Widget Function(List<Map<String, dynamic>>, bool)? headerBuilder;
+  final String emptyMessage;
   final Widget Function(BuildContext, Map<String, dynamic>) itemBuilder;
   @override
   State<RecordListPane> createState() => _RecordListPaneState();
@@ -355,11 +418,14 @@ class _RecordListPaneState extends State<RecordListPane> {
   Widget build(BuildContext context) => RefreshIndicator(
     onRefresh: _reload,
     child: ListView.builder(
+      key: PageStorageKey('records:${widget.resource}'),
       padding: const EdgeInsets.all(16),
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: _items.length + 2,
       itemBuilder: (context, index) {
-        if (index == 0) return widget.header;
+        if (index == 0) {
+          return widget.headerBuilder?.call(_items, _loading) ?? widget.header;
+        }
         if (index <= _items.length) {
           return widget.itemBuilder(context, _items[index - 1]);
         }
@@ -372,9 +438,9 @@ class _RecordListPaneState extends State<RecordListPane> {
                 child: Center(child: CircularProgressIndicator()),
               ),
             if (!_loading && _error == null && _items.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Нет записей по выбранным условиям.'),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(widget.emptyMessage),
               ),
             if (_error != null) errorMessage(_error!.message),
             if (!_loading && !_more && (_page < _last || _error != null))

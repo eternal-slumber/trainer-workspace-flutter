@@ -110,7 +110,7 @@ void main() {
       repository.pending!.complete();
       await tester.pumpAndSettle();
       expect(find.text('Занятие создано на устройстве'), findsOneWidget);
-      expect(find.text('№4 — Анна Примерова'), findsOneWidget);
+      expect(find.text('№7 — Анна Примерова'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

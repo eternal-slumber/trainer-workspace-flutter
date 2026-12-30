@@ -400,7 +400,7 @@ class _BlockEditorState extends State<_BlockEditor> {
               OperationButton(
                 label: 'Добавить из библиотеки',
                 run: () async {
-                  final library = ExerciseRepository(widget.repository.auth);
+                  final library = widget.repository.exercises;
                   final selected = await openWorkspace<Exercise>(
                     context,
                     ExerciseLibraryScreen(

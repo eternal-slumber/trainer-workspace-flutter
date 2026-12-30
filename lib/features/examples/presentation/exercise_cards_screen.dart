@@ -139,7 +139,6 @@ class _ExerciseCardsScreenState extends State<ExerciseCardsScreen> {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Text('Учебная иллюстрация'),
                     Semantics(
                       liveRegion: true,
                       child: Text(

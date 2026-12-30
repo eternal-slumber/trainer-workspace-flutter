@@ -7,13 +7,6 @@ const statisticLabels = {
   'cancelled': 'Отменено',
   'other': 'Другие',
 };
-const statisticColors = {
-  'planned': 0xff3e70b7,
-  'completed': 0xff377b54,
-  'cancelled': 0xffb34444,
-  'other': 0xff806b9c,
-};
-
 Map<String, String> statisticsRange(DateTime first, DateTime last) {
   final from = DateTime(first.year, first.month, first.day);
   final through = DateTime(last.year, last.month, last.day);

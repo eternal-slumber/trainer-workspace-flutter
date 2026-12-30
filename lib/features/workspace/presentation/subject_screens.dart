@@ -169,6 +169,31 @@ class SubjectDetailScreen extends StatelessWidget {
               recordField('Цель', record['goal']),
               recordField('Ограничения', record['restrictions']),
               recordField('Заметки', record['notes']),
+              if (repository.isDemo) ...[
+                const SizedBox(height: 20),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Память тренера',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 8),
+                        for (final memory
+                            in record['agent_memories'] as List? ?? [])
+                          Text('$memory'),
+                        if ((record['agent_memories'] as List? ?? []).isEmpty)
+                          const Text(
+                            'Демонстрационный раздел. Записей пока нет.',
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
               OutlinedButton(
                 onPressed: () async {

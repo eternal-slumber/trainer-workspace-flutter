@@ -32,6 +32,34 @@ Future<void> tap(WidgetTester tester, String text) async {
 Widget app(Widget screen) => MaterialApp(theme: buildAppTheme(), home: screen);
 
 void main() {
+  testWidgets(
+    'local illustrations follow movement and load metadata with fallback',
+    (tester) async {
+      for (final (load, movement, expected) in [
+        ('strength', 'squat', Icons.fitness_center_outlined),
+        ('cardio', 'run', Icons.directions_run_outlined),
+        ('warmup', null, Icons.accessibility_new_outlined),
+        ('mobility', 'stretch', Icons.self_improvement_outlined),
+        ('strength', 'run', Icons.directions_run_outlined),
+        ('unknown', null, Icons.image_not_supported_outlined),
+      ]) {
+        await tester.pumpWidget(
+          app(
+            Scaffold(
+              body: ExerciseIllustration(
+                loadType: load,
+                movementPattern: movement,
+              ),
+            ),
+          ),
+        );
+        expect(find.byIcon(expected), findsOneWidget);
+        expect(find.text('Учебная иллюстрация'), findsNothing);
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
   late AuthRepository auth;
   late ExerciseDeck deck;
   setUp(() {
@@ -178,10 +206,7 @@ void main() {
         await tester.ensureVisible(find.text('Не нравится'));
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-        expect(
-          find.bySemanticsLabel('Учебная иллюстрация: Бег'),
-          findsOneWidget,
-        );
+        expect(find.bySemanticsLabel('Бег и кардио'), findsOneWidget);
         await tester.pumpWidget(
           app(
             ExerciseDetailScreen(repository: ExerciseRepository(auth), id: 4),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_workspace/app/app.dart';
+import 'package:tr_workspace/features/workspace/presentation/month_calendar.dart';
 import 'package:tr_workspace/features/auth/data/auth_repository.dart';
 import 'package:tr_workspace/features/examples/domain/exercise_deck.dart';
 import 'package:tr_workspace/features/examples/presentation/exercise_cards_screen.dart';
@@ -13,7 +14,9 @@ import 'package:tr_workspace/features/gestures/presentation/gesture_lab_screen.d
 import 'package:tr_workspace/features/gestures/presentation/horizontal_fling_region.dart';
 import 'package:tr_workspace/features/schedule/presentation/new_training_screen.dart';
 import 'package:tr_workspace/features/workspace/data/workspace_repository.dart';
-import 'package:tr_workspace/features/workspace/presentation/workspace_tabs.dart';
+import 'package:tr_workspace/features/workspace/presentation/calendar_screen.dart';
+
+import '../../support/workspace_navigation.dart';
 
 Map<String, Object> sample(String name, {int time = 1794500000000}) => {
   'name': name,
@@ -23,8 +26,6 @@ Map<String, Object> sample(String name, {int time = 1794500000000}) => {
   'dx': 100.0,
   'vx': 500.0,
 };
-String dayLabel(DateTime date) =>
-    '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
 Future<void> tapText(WidgetTester tester, String text) async {
   final target = find.text(text).last;
   await tester.ensureVisible(target);
@@ -40,8 +41,17 @@ class _DelayedDays extends WorkspaceRepository {
   Future<List<Map<String, dynamic>>> all(
     String resource, {
     Map<String, String> query = const {},
-  }) => (pending[query['from']!] = Completer<List<Map<String, dynamic>>>())
-      .future;
+  }) {
+    if (DateTime.parse(query['to']!)
+            .difference(DateTime.parse(query['from']!))
+            .inDays >
+        1) {
+      return Future.value([]);
+    }
+    return (pending[query['from']!] = Completer<List<Map<String, dynamic>>>())
+        .future;
+  }
+
   @override
   Future<Map<String, dynamic>> save(
     String resource,
@@ -262,7 +272,7 @@ void main() {
     },
   );
   testWidgets(
-    'day region changes a day without changing tabs and leaves page swipes working',
+    'day gesture changes the date independently of section navigation',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(800, 600);
@@ -274,8 +284,11 @@ void main() {
       addTearDown(auth.dispose);
       await tester.pumpWidget(TrainerWorkspaceApp(authRepository: auth));
       await tester.pumpAndSettle();
+      await openWorkspaceSection(tester, 'Календарь');
       final today = DateUtils.dateOnly(DateTime.now());
       final region = find.byKey(const Key('day_gesture_region'));
+      await tester.ensureVisible(region);
+      await tester.pumpAndSettle();
       final swipe = await tester.startGesture(tester.getCenter(region));
       for (var step = 1; step <= 22; step++) {
         await swipe.moveBy(
@@ -286,21 +299,23 @@ void main() {
       await swipe.up(timeStamp: const Duration(milliseconds: 230));
       await tester.pumpAndSettle();
       expect(
-        find.text(dayLabel(DateTime(today.year, today.month, today.day + 1))),
-        findsOneWidget,
+        tester.widget<MonthCalendar>(find.byType(MonthCalendar)).selectedDate,
+        DateTime(today.year, today.month, today.day + 1),
       );
-      final tabs = DefaultTabController.of(tester.element(find.byType(TabBar)));
-      expect(tabs.index, 0);
+      expect(find.byType(TabBar), findsNothing);
       await tester.fling(region, const Offset(220, 0), 1400);
       await tester.pumpAndSettle();
-      expect(find.text(dayLabel(today)), findsOneWidget);
+      expect(
+        tester.widget<MonthCalendar>(find.byType(MonthCalendar)).selectedDate,
+        today,
+      );
       await tester.fling(region, const Offset(0, -160), 1200);
       await tester.pumpAndSettle();
-      expect(find.text(dayLabel(today)), findsOneWidget);
-      expect(tabs.index, 0);
-      await tester.drag(find.byType(TabBarView), const Offset(-700, 0));
-      await tester.pumpAndSettle();
-      expect(tabs.index, 1);
+      expect(
+        tester.widget<MonthCalendar>(find.byType(MonthCalendar)).selectedDate,
+        today,
+      );
+      await openWorkspaceSection(tester, 'Клиенты');
       expect(find.text('Добавить клиента'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -317,7 +332,7 @@ void main() {
     final today = DateUtils.dateOnly(DateTime.now());
     await tester.pumpWidget(
       MaterialApp(
-        home: Scaffold(body: ScheduleTab(repository: repository)),
+        home: Scaffold(body: CalendarScreen(repository: repository)),
       ),
     );
     await tester.pump();
@@ -356,8 +371,13 @@ void main() {
     tomorrow.complete([]);
     initial.complete([]);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.textContaining('Последний день'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.textContaining('Последний день'), findsOneWidget);
-    expect(find.text('Нет записей по выбранным условиям.'), findsNothing);
+    expect(find.text('На этот день занятий нет'), findsNothing);
     expect(repository.writes, 0);
     expect(tester.takeException(), isNull);
   });
@@ -421,7 +441,7 @@ void main() {
       });
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: ScheduleTab(repository: repository)),
+          home: Scaffold(body: CalendarScreen(repository: repository)),
         ),
       );
       await tester.pump();
@@ -429,7 +449,11 @@ void main() {
       repository.pending.values.single.complete([item]);
       await tester.pumpAndSettle();
       final row = find.textContaining('09:00–09:45');
-      await tester.ensureVisible(row);
+      await tester.scrollUntilVisible(
+        row,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.longPress(row);
       await tester.pumpAndSettle();
       expect(find.text('Открыть'), findsOneWidget);

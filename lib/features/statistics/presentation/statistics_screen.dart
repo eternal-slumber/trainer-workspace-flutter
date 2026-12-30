@@ -1,7 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/network/api_client.dart';
-import '../../local/presentation/local_tool_button.dart';
 import '../../workspace/data/workspace_repository.dart';
 import '../domain/training_statistics.dart';
 
@@ -38,11 +39,7 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       );
       if (mounted) setState(() => _counts = counts);
     } on ApiError catch (error) {
-      if (mounted) {
-        setState(
-          () => _error = '${error.message} Данные за период не рассчитаны.',
-        );
-      }
+      if (mounted) setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -77,10 +74,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       appBar: AppBar(title: const Text('Статистика')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16),
           children: [
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
                 OutlinedButton(
                   onPressed: _busy ? null : () => _days(7),
@@ -96,44 +94,217 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
                 ),
               ],
             ),
-            Text('${date(_first)} — ${date(_last)}'),
-            const Text(
-              'Учитывается начало занятия. Включены все страницы периода.',
+            const SizedBox(height: 8),
+            Text(
+              '${date(_first)} — ${date(_last)}',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
+            const SizedBox(height: 16),
             if (_busy) const LinearProgressIndicator(),
-            if (_error != null) Text(_error!),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             if (!_busy && _error != null)
               OutlinedButton(onPressed: _load, child: const Text('Повторить')),
             if (counts != null) ...[
-              Text(
-                'Всего занятий: $total',
-                style: Theme.of(context).textTheme.titleLarge,
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: _metric('Всего занятий', total)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _metric('Завершено', counts['completed'] ?? 0),
+                    ),
+                  ],
+                ),
               ),
-              if (total == 0) const Text('Нет занятий за период'),
-              for (final entry in counts.entries)
-                Text(
-                  '${statisticLabels[entry.key]}: ${entry.value}${total == 0 ? '' : ' (${(entry.value / total * 100).toStringAsFixed(1)}%)'}',
-                ),
-              if (total > 0)
-                FilledButton(
-                  onPressed: () =>
-                      openLocalTool(context, widget.repository.auth, 'pie', {
-                        'title': 'Занятия ${date(_first)} — ${date(_last)}',
-                        'categories': [
-                          for (final entry in counts.entries)
-                            {
-                              'label': statisticLabels[entry.key],
-                              'value': entry.value,
-                              'color': statisticColors[entry.key],
-                            },
-                        ],
-                      }),
-                  child: const Text('Круговая диаграмма'),
-                ),
+              const SizedBox(height: 8),
+              _statuses(counts, total),
             ],
           ],
         ),
       ),
     );
   }
+
+  Widget _metric(String label, int value) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 4),
+          Text('$value', style: Theme.of(context).textTheme.headlineMedium),
+        ],
+      ),
+    ),
+  );
+
+  Widget _statuses(Map<String, int> counts, int total) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final colors = [
+      theme.colorScheme.onSurface,
+      theme.colorScheme.onSurfaceVariant,
+      Color(dark ? 0xFF595959 : 0xFFB0B0B0),
+      Color(dark ? 0xFF7A7A7A : 0xFF8C8C8C),
+    ];
+    final entries = counts.entries
+        .where((entry) => entry.key != 'other' || entry.value > 0)
+        .toList();
+    final chart = Semantics(
+      key: const Key('statistics_donut'),
+      label: 'Всего занятий: $total',
+      child: SizedBox.square(
+        dimension: 160,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            CustomPaint(
+              size: const Size.square(160),
+              painter: _StatusDonutPainter(
+                values: entries.map((entry) => entry.value).toList(),
+                colors: colors,
+                total: total,
+                separator: theme.colorScheme.surface,
+              ),
+            ),
+            ExcludeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('$total', style: theme.textTheme.headlineMedium),
+                      Text('Всего', style: theme.textTheme.bodySmall),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final legend = Column(
+      children: [
+        for (var i = 0; i < entries.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: MergeSemantics(
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: colors[i],
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      statisticLabels[entries[i].key]!,
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${entries[i].value}',
+                    style: theme.textTheme.titleMedium,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Статусы занятий', style: theme.textTheme.titleLarge),
+            const SizedBox(height: 16),
+            if (total == 0)
+              const Text('Нет занятий за период')
+            else
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth >= 340 &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 18) {
+                    return Row(
+                      children: [
+                        chart,
+                        const SizedBox(width: 24),
+                        Expanded(child: legend),
+                      ],
+                    );
+                  }
+                  return Column(
+                    children: [chart, const SizedBox(height: 16), legend],
+                  );
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusDonutPainter extends CustomPainter {
+  const _StatusDonutPainter({
+    required this.values,
+    required this.colors,
+    required this.total,
+    required this.separator,
+  });
+  final List<int> values;
+  final List<Color> colors;
+  final int total;
+  final Color separator;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (total == 0) return;
+    final rect = (Offset.zero & size).deflate(10);
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 18;
+    var start = -math.pi / 2;
+    for (var i = 0; i < values.length; i++) {
+      if (values[i] == 0) continue;
+      final sweep = values[i] / total * math.pi * 2;
+      canvas.drawArc(rect, start, sweep, false, paint..color = colors[i]);
+      start += sweep;
+    }
+    if (values.where((value) => value > 0).length > 1) {
+      start = -math.pi / 2;
+      for (final value in values) {
+        if (value == 0) continue;
+        canvas.drawArc(
+          rect,
+          start - 0.012,
+          0.024,
+          false,
+          paint..color = separator,
+        );
+        start += value / total * math.pi * 2;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StatusDonutPainter oldDelegate) => true;
 }

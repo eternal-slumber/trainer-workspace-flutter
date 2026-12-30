@@ -7,6 +7,11 @@ import 'package:tr_workspace/core/network/api_client.dart';
 import 'package:tr_workspace/features/auth/data/auth_repository.dart';
 import 'package:tr_workspace/features/auth/presentation/login_screen.dart';
 import 'package:tr_workspace/features/home/presentation/home_screen.dart';
+import 'package:tr_workspace/features/auth/presentation/welcome_screen.dart';
+import 'package:tr_workspace/features/workspace/presentation/overview_screen.dart';
+import 'package:tr_workspace/features/workspace/presentation/calendar_screen.dart';
+
+import '../../../support/workspace_navigation.dart';
 
 class _PendingLogin extends AuthRepository {
   _PendingLogin()
@@ -32,10 +37,9 @@ class _PendingLogin extends AuthRepository {
 }
 
 Future<void> tapText(WidgetTester tester, String text) async {
-  if (find.text(text).evaluate().isEmpty &&
-      find.byTooltip('Меню').evaluate().isNotEmpty) {
-    await tester.tap(find.byTooltip('Меню'));
-    await tester.pumpAndSettle();
+  if (find.byType(NavigationBar).evaluate().isNotEmpty) {
+    await openWorkspaceSection(tester, text);
+    return;
   }
   final target = find.text(text).last;
   await tester.ensureVisible(target);
@@ -48,18 +52,41 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(const TrainerWorkspaceApp());
-    expect(find.text('Демонстрационные данные'), findsOneWidget);
-    expect(find.text('Режим: Демо'), findsOneWidget);
+    expect(find.text('Офлайн-режим'), findsNothing);
+    expect(find.text('Попробовать демо'), findsNothing);
     await tapText(tester, 'Войти');
-    expect(find.byType(TextFormField), findsNothing);
-    await tapText(tester, 'Открыть демо');
-    expect(find.text('Здравствуйте, Демо-тренер!'), findsOneWidget);
+    expect(find.byType(LoginScreen), findsNothing);
+    final repository = tester
+        .widget<OverviewScreen>(find.byType(OverviewScreen))
+        .repository;
+    final client = await repository.record('trainees', 1);
+    await repository.save('trainees', {
+      ...client,
+      'name': 'Анна после изменения',
+    }, id: 1);
+    await openWorkspaceSection(tester, 'Календарь');
+    expect(
+      identical(
+        tester.widget<CalendarScreen>(find.byType(CalendarScreen)).repository,
+        repository,
+      ),
+      isTrue,
+    );
+    await openWorkspaceSection(tester, 'Клиенты');
+    expect(find.text('Анна после изменения'), findsOneWidget);
+    expect(find.widgetWithText(Chip, 'Демо'), findsNothing);
+    await openWorkspaceSection(tester, 'Ещё');
+    expect(find.text('Демонстрационный режим'), findsOneWidget);
+    expect(
+      find.text('Данные хранятся локально в текущем сеансе.'),
+      findsOneWidget,
+    );
     await tapText(tester, 'О приложении');
     expect(find.text('Hello, Android!'), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     await tapText(tester, 'Выйти');
-    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(find.byType(HomeScreen, skipOffstage: false), findsNothing);
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
     expect(navigator.canPop(), isFalse);
@@ -85,8 +112,8 @@ void main() {
     await tester.pumpAndSettle();
     await tapText(tester, 'Сохранить подключение');
     expect(find.byType(LoginScreen), findsOneWidget);
-    expect(find.text('Режим: Сервер'), findsOneWidget);
-    expect(find.text('Демонстрационные данные'), findsNothing);
+    expect(find.text('С возвращением'), findsOneWidget);
+    expect(find.text('Офлайн-режим'), findsNothing);
     expect(find.byType(TextFormField), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
@@ -146,8 +173,7 @@ void main() {
       try {
         await tester.pumpWidget(const TrainerWorkspaceApp());
         await tapText(tester, 'Войти');
-        await tapText(tester, 'Открыть демо');
-        await tester.tap(find.byTooltip('Меню'));
+        await tester.tap(find.widgetWithText(NavigationDestination, 'Ещё'));
         await tester.pumpAndSettle();
         await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
         await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));

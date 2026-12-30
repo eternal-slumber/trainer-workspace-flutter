@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../exercises/data/exercise_repository.dart';
 import 'plan_draft.dart';
 import 'workspace_validation.dart';
 
@@ -14,10 +15,13 @@ class WorkspacePage {
 }
 
 class WorkspaceRepository extends ChangeNotifier {
-  WorkspaceRepository(this.auth) : _epoch = auth.navigationEpoch {
+  WorkspaceRepository(this.auth)
+    : _epoch = auth.navigationEpoch,
+      exercises = ExerciseRepository(auth) {
     _seed();
   }
   final AuthRepository auth;
+  final ExerciseRepository exercises;
   final int _epoch;
   bool _disposed = false;
   int _nestedId = 100;
@@ -648,6 +652,9 @@ class WorkspaceRepository extends ChangeNotifier {
         'restrictions': null,
         'notes': null,
         'archived_at': null,
+        'agent_memories': [
+          'Предпочитает утренние занятия · демонстрационная запись',
+        ],
       });
     }
     for (final name in ['Утренняя группа', 'Вечерняя группа']) {
@@ -737,11 +744,29 @@ class WorkspaceRepository extends ChangeNotifier {
       'tags': ['Учебное'],
       'note': 'Учебная заметка о завершённом занятии.',
     });
+    for (final (offset, client, group, color) in [
+      (1, 3, null, 'purple'),
+      (3, null, 2, 'orange'),
+      (5, 1, null, 'gray'),
+    ]) {
+      final start = DateTime(now.year, now.month, now.day + offset, 10).toUtc();
+      _insert('scheduled-trainings', {
+        'trainee_id': client,
+        'training_group_id': group,
+        'starts_at': start.toIso8601String(),
+        'ends_at': start.add(const Duration(minutes: 60)).toIso8601String(),
+        'location': 'Тренировочный зал',
+        'status': offset == 5 ? 'cancelled' : 'planned',
+        'color': color,
+        'notes': null,
+      });
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
+    exercises.dispose();
     super.dispose();
   }
 }

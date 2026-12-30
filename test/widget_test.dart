@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_workspace/app/app.dart';
+import 'package:tr_workspace/features/auth/data/auth_repository.dart';
 import 'package:tr_workspace/features/auth/presentation/login_screen.dart';
 import 'package:tr_workspace/features/auth/presentation/register_screen.dart';
 
@@ -87,7 +88,11 @@ void main() {
   testWidgets('login navigation preserves registration when returning', (
     tester,
   ) async {
-    await _openRegistration(tester);
+    final auth = AuthRepository(isDemo: false);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(TrainerWorkspaceApp(authRepository: auth));
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Создать аккаунт'));
+    await tester.pumpAndSettle();
     await tester.enterText(fields.first, 'Иван Петров');
     final loginLink = find.widgetWithText(TextButton, 'Войти');
     await tester.ensureVisible(loginLink);

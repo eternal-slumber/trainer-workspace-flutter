@@ -4,6 +4,8 @@ import '../../../core/network/api_client.dart';
 import '../../media/presentation/materials_button.dart';
 import '../data/exercise_repository.dart';
 import 'exercise_illustration.dart';
+import 'exercise_editor_screen.dart';
+import '../../workspace/presentation/workspace_widgets.dart';
 
 class ExerciseDetailScreen extends StatefulWidget {
   const ExerciseDetailScreen({
@@ -19,6 +21,19 @@ class ExerciseDetailScreen extends StatefulWidget {
 
 class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
   Future<Exercise>? _exercise;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.repository.addListener(_reload);
+  }
+
+  void _reload() => setState(() => _exercise = null);
+  @override
+  void dispose() {
+    widget.repository.removeListener(_reload);
+    super.dispose();
+  }
 
   Widget _field(String label, String? value) => Padding(
     padding: const EdgeInsets.only(top: 16),
@@ -93,10 +108,28 @@ class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
                           ? 'Системное упражнение'
                           : 'Личное упражнение',
                     ),
+                    if (widget.repository.auth.isDemo &&
+                        exercise.canManage) ...[
+                      const SizedBox(height: 16),
+                      OutlinedButton.icon(
+                        onPressed: () => openWorkspace(
+                          context,
+                          ExerciseEditorScreen(
+                            repository: widget.repository,
+                            initial: exercise,
+                          ),
+                          routeName: '/exercises/${exercise.id}/edit',
+                        ),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Редактировать'),
+                      ),
+                    ],
                     const SizedBox(height: 16),
-                    ExerciseIllustration(loadType: exercise.loadType),
+                    ExerciseIllustration(
+                      loadType: exercise.loadType,
+                      movementPattern: exercise.movementPattern,
+                    ),
                     const SizedBox(height: 8),
-                    const Text('Учебная иллюстрация'),
                     MaterialsButton(
                       auth: widget.repository.auth,
                       ownerType: 'exercise',

@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/network/api_client.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../workspace/data/workspace_validation.dart'
+    show textError, numberError, nullableText, nullableNumber;
 
 const loadTypeLabels = {
   'warmup': 'Разминка',
@@ -179,13 +183,17 @@ class ExercisePage {
   bool get hasMore => page < lastPage;
 }
 
-class ExerciseRepository {
+class ExerciseRepository extends ChangeNotifier {
   ExerciseRepository(this.auth) : _epoch = auth.navigationEpoch;
   final AuthRepository auth;
   final int _epoch;
+  bool _disposed = false;
+  final _demo = [
+    for (final item in demoExerciseData) Map<String, dynamic>.of(item),
+  ];
 
   void _checkSession() {
-    if (auth.user == null || auth.navigationEpoch != _epoch) {
+    if (_disposed || auth.user == null || auth.navigationEpoch != _epoch) {
       throw const ApiError('Сеанс изменился. Откройте библиотеку заново.');
     }
   }
@@ -197,7 +205,7 @@ class ExerciseRepository {
     if (page < 1) throw ArgumentError.value(page, 'page');
     if (auth.isDemo) {
       final values =
-          demoExerciseData
+          _demo
               .map(Exercise.fromJson)
               .where((e) => e.name.toLowerCase().contains(q.toLowerCase()))
               .toList()
@@ -250,7 +258,7 @@ class ExerciseRepository {
     _checkSession();
     if (id <= 0) throw ArgumentError.value(id, 'id');
     if (auth.isDemo) {
-      for (final item in demoExerciseData) {
+      for (final item in _demo) {
         if (item['id'] == id) return Exercise.fromJson(item);
       }
       throw const ApiError(
@@ -275,5 +283,132 @@ class ExerciseRepository {
       }
       rethrow;
     }
+  }
+
+  Future<Exercise> saveDemo(Map<String, String> values, {int? id}) async {
+    _checkSession();
+    if (!auth.isDemo) {
+      throw const ApiError(
+        'Редактирование упражнений доступно только в деморежиме.',
+      );
+    }
+    Map<String, dynamic>? old;
+    if (id != null) {
+      final current = await find(id);
+      _checkSession();
+      if (!current.canManage) {
+        throw const ApiError(
+          'Системное упражнение нельзя изменять.',
+          statusCode: 403,
+        );
+      }
+      old = _demo.firstWhere((item) => item['id'] == id);
+    }
+    final errors = <String, String>{};
+    for (final (field, limit, required) in [
+      ('name', 255, true),
+      ('description', 10000, true),
+      ('goal', 255, true),
+      ('equipment', 255, false),
+      ('contraindications', 5000, false),
+      ('muscle_groups', 2000, false),
+      ('tags', 2000, false),
+    ]) {
+      final error = textError(values[field], limit, required: required);
+      if (error != null) errors[field] = error;
+    }
+    for (final (field, max) in [
+      ('duration_minutes', 480),
+      ('age_min', 120),
+      ('age_max', 120),
+    ]) {
+      final error = numberError(values[field], 1, max);
+      if (error != null) errors[field] = error;
+    }
+    final lists = <String, List<String>>{
+      for (final field in ['muscle_groups', 'tags'])
+        field: (values[field] ?? '')
+            .split(',')
+            .map((value) => value.trim())
+            .where((value) => value.isNotEmpty)
+            .toSet()
+            .toList(),
+    };
+    for (final entry in lists.entries) {
+      if (entry.value.length > 20 ||
+          entry.value.any((value) => value.length > 50)) {
+        errors[entry.key] = 'Не более 20 значений, до 50 символов каждое.';
+      }
+    }
+    if (!const [
+      'Лёгкая',
+      'Средняя',
+      'Высокая',
+    ].contains(values['difficulty'])) {
+      errors['difficulty'] = 'Выберите сложность.';
+    }
+    for (final (field, labels) in [
+      ('load_type', loadTypeLabels),
+      ('movement_pattern', movementLabels),
+    ]) {
+      if ((values[field]?.isNotEmpty ?? false) &&
+          !labels.containsKey(values[field])) {
+        errors[field] = 'Выберите значение из списка.';
+      }
+    }
+    if (errors.isNotEmpty) {
+      throw ApiError('Проверьте упражнение.', statusCode: 422, errors: errors);
+    }
+    final min = nullableNumber(values['age_min']),
+        max = nullableNumber(values['age_max']);
+    if (min != null && max != null && max < min) {
+      throw const ApiError(
+        'Проверьте возраст.',
+        statusCode: 422,
+        errors: {
+          'age_max': 'Максимальный возраст должен быть не меньше минимального.',
+        },
+      );
+    }
+    final body = <String, dynamic>{
+      'id':
+          id ??
+          _demo
+                  .map((item) => item['id'] as int)
+                  .fold(0, (a, b) => a > b ? a : b) +
+              1,
+      'user_id': auth.user!.id,
+      'is_system': false,
+      'can_manage': true,
+      for (final field in [
+        'name',
+        'description',
+        'goal',
+        'difficulty',
+        'equipment',
+        'contraindications',
+        'load_type',
+        'movement_pattern',
+      ])
+        field: nullableText(values[field]),
+      'duration_minutes': nullableNumber(values['duration_minutes']),
+      'age_min': min,
+      'age_max': max,
+      ...lists,
+    };
+    final exercise = Exercise.fromJson(body);
+    if (old == null) {
+      _demo.add(body);
+    } else {
+      old.addAll(body);
+    }
+    notifyListeners();
+    return exercise;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

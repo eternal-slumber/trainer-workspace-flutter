@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_workspace/app/app.dart';
+import 'package:tr_workspace/features/auth/data/auth_repository.dart';
+import 'package:tr_workspace/features/home/presentation/home_screen.dart';
 import 'package:tr_workspace/features/auth/presentation/login_screen.dart';
 import 'package:tr_workspace/features/auth/presentation/register_screen.dart';
 import 'package:tr_workspace/features/auth/presentation/welcome_screen.dart';
@@ -18,9 +20,7 @@ void main() {
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(find.text('Trainer Workspace'), findsOneWidget);
     expect(
-      find.text(
-        'Управляйте клиентами, тренировками и расписанием в одном пространстве',
-      ),
+      find.text('Клиенты, тренировки и расписание — всё под рукой.'),
       findsOneWidget,
     );
     final logo = tester.widget<Image>(find.byType(Image));
@@ -29,6 +29,15 @@ void main() {
     expect(login, findsOneWidget);
     expect(register, findsOneWidget);
     expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('Попробовать демо'), findsNothing);
+    await tester.tap(login);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.byType(LoginScreen, skipOffstage: false), findsNothing);
+    expect(
+      tester.state<NavigatorState>(find.byType(Navigator)).canPop(),
+      isFalse,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -36,7 +45,9 @@ void main() {
     testWidgets('opens $destination once and returns to welcome', (
       tester,
     ) async {
-      await tester.pumpWidget(const TrainerWorkspaceApp());
+      final auth = AuthRepository(isDemo: false);
+      addTearDown(auth.dispose);
+      await tester.pumpWidget(TrainerWorkspaceApp(authRepository: auth));
       final firstAction = destination == LoginScreen ? login : register;
       final otherAction = destination == LoginScreen ? register : login;
       final repeatedTap = tester
@@ -67,7 +78,9 @@ void main() {
   }
 
   testWidgets('system back returns from authentication', (tester) async {
-    await tester.pumpWidget(const TrainerWorkspaceApp());
+    final auth = AuthRepository(isDemo: false);
+    addTearDown(auth.dispose);
+    await tester.pumpWidget(TrainerWorkspaceApp(authRepository: auth));
     await tester.tap(login);
     await tester.pumpAndSettle();
 

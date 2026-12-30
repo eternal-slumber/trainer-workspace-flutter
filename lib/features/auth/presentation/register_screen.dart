@@ -46,14 +46,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const labelStyle = TextStyle(fontSize: 14, fontWeight: FontWeight.w600);
+    final labelStyle = theme.textTheme.labelLarge;
 
     return Scaffold(
       appBar: AppBar(),
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+            padding: const EdgeInsets.all(16),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
@@ -67,22 +68,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text.rich(
-                        TextSpan(
-                          text: 'Trainer Workspace',
-                          children: [
-                            TextSpan(
-                              text: '.',
-                              style: TextStyle(
-                                color: theme.colorScheme.secondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        semanticsLabel: 'Trainer Workspace',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 40),
                       Semantics(
                         header: true,
                         child: Text(
@@ -90,19 +75,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           style: theme.textTheme.headlineMedium,
                         ),
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Введите данные для регистрации.',
-                        style: TextStyle(
-                          fontSize: 14,
-                          height: 1.5,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-                      const ExcludeSemantics(
-                        child: Text('Имя', style: labelStyle),
-                      ),
+                      const SizedBox(height: 16),
+                      ExcludeSemantics(child: Text('Имя', style: labelStyle)),
                       const SizedBox(height: 8),
                       Semantics(
                         label: 'Имя',
@@ -119,8 +93,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               : null,
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      const ExcludeSemantics(
+                      const SizedBox(height: 16),
+                      ExcludeSemantics(
                         child: Text('Электронная почта', style: labelStyle),
                       ),
                       const SizedBox(height: 8),
@@ -146,8 +120,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           },
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      const ExcludeSemantics(
+                      const SizedBox(height: 16),
+                      ExcludeSemantics(
                         child: Text('Пароль', style: labelStyle),
                       ),
                       const SizedBox(height: 8),
@@ -184,8 +158,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               : null,
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      const ExcludeSemantics(
+                      const SizedBox(height: 16),
+                      ExcludeSemantics(
                         child: Text('Подтверждение пароля', style: labelStyle),
                       ),
                       const SizedBox(height: 8),
@@ -226,7 +200,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           },
                         ),
                       ),
-                      const SizedBox(height: 28),
+                      const SizedBox(height: 20),
                       FilledButton(
                         onPressed: _submitForm,
                         child: const Text('Создать аккаунт'),

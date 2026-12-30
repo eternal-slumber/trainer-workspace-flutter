@@ -10,11 +10,13 @@ import 'package:tr_workspace/features/schedule/data/training_repository.dart';
 import 'package:tr_workspace/features/schedule/presentation/new_training_screen.dart';
 import 'package:tr_workspace/features/workspace/data/workspace_repository.dart';
 import 'package:tr_workspace/features/workspace/presentation/appearance_screen.dart';
+import 'package:tr_workspace/features/workspace/presentation/month_calendar.dart';
 import 'package:tr_workspace/features/workspace/presentation/plan_editor_screen.dart';
 import 'package:tr_workspace/features/workspace/presentation/plan_screens.dart';
 import 'package:tr_workspace/features/workspace/presentation/subject_screens.dart';
 
 import '../../support/local_store.dart';
+import '../../support/workspace_navigation.dart';
 
 Future<void> tap(WidgetTester tester, String text) async {
   final target = find.text(text).last;
@@ -62,59 +64,59 @@ void main() {
     repository.dispose();
     auth.dispose();
   });
-  testWidgets(
-    'tabs swipe and preserve selected date, query, type and archive on Back',
-    (tester) async {
-      await tester.pumpWidget(TrainerWorkspaceApp(authRepository: auth));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Следующий день'));
-      await tester.pumpAndSettle();
-      final tomorrow = DateTime.now().add(const Duration(days: 1));
-      final date =
-          '${tomorrow.day.toString().padLeft(2, '0')}.${tomorrow.month.toString().padLeft(2, '0')}.${tomorrow.year}';
-      await tester.drag(find.byType(TabBarView), const Offset(-650, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('Добавить клиента'), findsOneWidget);
-      await tester.enterText(find.byType(TextField).first, 'Анна');
-      await tester.pumpAndSettle();
-      await tap(tester, 'Анна Примерова');
-      expect(find.text('Карточка клиента'), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<EditableText>(find.byType(EditableText).first)
-            .controller
-            .text,
-        'Анна',
-      );
-      await tester.tap(find.text('Расписание').first);
-      await tester.pumpAndSettle();
-      expect(find.text(date), findsOneWidget);
-      await tester.tap(find.text('Клиенты').first);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<EditableText>(find.byType(EditableText).first)
-            .controller
-            .text,
-        'Анна',
-      );
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
-      await tap(tester, 'Группы');
-      await tester.tap(find.byType(SwitchListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Планы').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Общая подготовка'), findsOneWidget);
-      await tester.tap(find.text('Клиенты').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Добавить группу'), findsOneWidget);
-      expect(find.text('Архив'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('sections preserve selected date and client query on Back', (
+    tester,
+  ) async {
+    await tester.pumpWidget(TrainerWorkspaceApp(authRepository: auth));
+    await tester.pumpAndSettle();
+    await openWorkspaceSection(tester, 'Календарь');
+    await tester.ensureVisible(find.byTooltip('Следующий день'));
+    await tester.tap(find.byTooltip('Следующий день'));
+    await tester.pumpAndSettle();
+    final tomorrow = DateTime.now().add(const Duration(days: 1));
+    await openWorkspaceSection(tester, 'Клиенты');
+    await tester.enterText(find.byType(TextField).first, 'Анна');
+    await tester.pumpAndSettle();
+    await tap(tester, 'Анна Примерова');
+    expect(find.text('Карточка клиента'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .text,
+      'Анна',
+    );
+    await openWorkspaceSection(tester, 'Календарь');
+    expect(
+      tester.widget<MonthCalendar>(find.byType(MonthCalendar)).selectedDate,
+      DateUtils.dateOnly(tomorrow),
+    );
+    await openWorkspaceSection(tester, 'Клиенты');
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .text,
+      'Анна',
+    );
+    await openWorkspaceSection(tester, 'Группы');
+    await tester.tap(find.widgetWithText(SegmentedButton<bool>, 'Архив'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await openWorkspaceSection(tester, 'Клиенты');
+    expect(
+      tester
+          .widget<EditableText>(find.byType(EditableText).first)
+          .controller
+          .text,
+      'Анна',
+    );
+    expect(find.byType(TabBar), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('archive confirmation preserves detail and restore', (
     tester,
   ) async {
